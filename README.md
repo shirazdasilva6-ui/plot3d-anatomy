@@ -1,10 +1,10 @@
-# plot3d(anatomy) 🧠🫀🫁🫘
+# Living Anatomy 🧠🫀🫁🫘
 
-An interactive 3D anatomy study aid for medical students, covering 10 body systems and about 160 structures, with a lesion simulator. It's a single web page, with nothing to install.
+An interactive 3D anatomy study aid for medical students, covering 10 body systems and about 160 structures, with a lesion simulator. It runs in the browser, with nothing to install.
 
 **▶ Open it: https://shirazdasilva6-ui.github.io/plot3d-anatomy/**
 
-Every organ is drawn as a glowing point-cloud "graph". You can spin it, cut it open, x-ray it and tap any part to read about it. Each part's card has four sections:
+Every organ is a solid, lit 3D surface with natural tissue colours. You can spin it, cut it open, x-ray it and tap any part to read about it. Each part's card has four sections:
 
 - **Function**
 - **Blood supply**
@@ -28,7 +28,7 @@ Every organ is drawn as a glowing point-cloud "graph". You can spin it, cut it o
 
 ## 🚫 Lesion simulator
 
-Open any structure and press **"switch it off — what happens?"**. The part turns red, and a panel lists the theoretical consequences of losing it. You can switch off several parts at once, across systems.
+Open any structure and press **"switch it off — what happens?"**. The part turns dark and dusky, and a panel lists the theoretical consequences of losing it. You can switch off several parts at once, across systems.
 
 For key structures, the animations and graphs change too:
 
@@ -41,9 +41,10 @@ For key structures, the animations and graphs change too:
 ## Study tools
 
 - **Tap or click** any structure to fly to it and open its card.
-- **x-ray**: fade the outer layer (cortex, heart walls, lung tissue) to see inside.
+- **opacity slider**: fade the outer layer (cortex, heart walls, lung tissue) to see inside.
 - **cut-away**: slice the model to see medial and internal structures.
 - **🏷 labels**: name everything in 3D.
+- **🎨 colour key**: swap natural tissue colours for study colours, so neighbouring structures stand out.
 - **🎯 quiz me**: one structure glows; pick its name from four options and keep score.
 - **Orientation**: each model sits on a grid labelled anterior, posterior, left and right, using the patient's left and right.
 
@@ -51,7 +52,7 @@ Link straight to a system with a URL hash, for example `#heart`, `#lungs`, `#kid
 
 ## Run it locally
 
-It's one HTML file. three.js loads from a CDN, so you need an internet connection. Serve the folder with any static server, then open the address it prints:
+It's a small static site (`index.html` and `tissue.js`). three.js loads from a CDN, so you need an internet connection. Serve the folder with any static server, then open the address it prints:
 
 ```bash
 npx serve .

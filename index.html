@@ -4,30 +4,30 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#000000" />
-  <title>plot3d(anatomy) · interactive 3D anatomy for medical students</title>
+  <title>Living Anatomy · interactive 3D anatomy for medical students</title>
   <meta name="description" content="Interactive 3D brain, heart, lungs and kidney for medical students: tap any structure for function, blood supply and clinical correlations; zoom into a neuron and a nephron; animated action potential, ECG, breathing and filtrate." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --green: #00ff41;
+      --green: #7fd8cf;
       --ink: #e8f1ff;
       --muted: #9fb2cc;
       --panel: rgba(6, 10, 20, 0.84);
-      --line: rgba(0, 255, 65, 0.24);
+      --line: rgba(127, 216, 207, 0.24);
     }
     * { box-sizing: border-box; }
     html, body {
       margin: 0; height: 100%; overflow: hidden;
-      background: radial-gradient(ellipse at 50% 40%, #0a1834 0%, #040817 55%, #000 90%);
+      background: radial-gradient(ellipse at 50% 42%, #3a444f 0%, #1c232b 55%, #0d1115 100%);
       color: var(--ink); font-family: Inter, system-ui, sans-serif;
       -webkit-tap-highlight-color: transparent;
     }
     canvas { display: block; touch-action: none; }
     button, input { font: inherit; color: inherit; }
     .mono { font-family: "JetBrains Mono", ui-monospace, monospace; }
-    .glow { text-shadow: 0 0 6px rgba(0, 255, 65, 0.55), 0 0 16px rgba(0, 255, 65, 0.2); }
+    .glow { text-shadow: none; }
 
     .term { position: fixed; top: 14px; left: 16px; z-index: 5; font-size: 12px; line-height: 1.6; color: var(--green); pointer-events: none; max-width: 46vw; }
     .term .dim { opacity: 0.7; }
@@ -42,12 +42,12 @@
     #systems .ttl { font: 700 10px "JetBrains Mono", monospace; letter-spacing: 0.16em; color: var(--green); opacity: 0.8; padding: 0 8px 0 6px; }
     .sys { padding: 7px 12px; border-radius: 999px; border: 1px solid transparent; background: none; font: 600 13px Inter, sans-serif; cursor: pointer; white-space: nowrap; }
     .sys:hover { background: rgba(255, 255, 255, 0.07); }
-    .sys.on { background: rgba(0, 255, 65, 0.14); border-color: rgba(0, 255, 65, 0.5); color: var(--green); }
+    .sys.on { background: rgba(127, 216, 207, 0.14); border-color: rgba(127, 216, 207, 0.5); color: var(--green); }
 
     /* Structures list */
     #list { top: 84px; left: 16px; width: 256px; max-height: calc(100dvh - 190px); overflow: auto; padding: 10px 10px 12px; }
     #list h3 { margin: 10px 6px 6px; font: 700 10px "JetBrains Mono", monospace; letter-spacing: 0.18em; color: var(--green); opacity: 0.85; display: flex; align-items: center; gap: 8px; }
-    #list h3 input { accent-color: #00ff41; margin: 0; }
+    #list h3 input { accent-color: #7fd8cf; margin: 0; }
     #list .item {
       display: flex; align-items: center; gap: 9px; width: 100%; padding: 6px 8px; border: 0; border-radius: 8px;
       background: none; text-align: left; font-size: 13.5px; cursor: pointer;
@@ -65,7 +65,7 @@
     #info h4 { margin: 14px 0 4px; font: 700 10px "JetBrains Mono", monospace; letter-spacing: 0.16em; color: var(--green); }
     #info p, #info li { font-size: 14px; line-height: 1.55; color: #dbe6f6; margin: 0; }
     #info ul { margin: 0; padding-left: 18px; }
-    #info .pearl { margin-top: 14px; padding: 10px 12px; border-radius: 10px; background: rgba(0, 255, 65, 0.07); border: 1px solid rgba(0, 255, 65, 0.22); }
+    #info .pearl { margin-top: 14px; padding: 10px 12px; border-radius: 10px; background: rgba(127, 216, 207, 0.07); border: 1px solid rgba(127, 216, 207, 0.22); }
     #info .close { position: absolute; top: 10px; right: 12px; border: 0; background: none; font-size: 18px; color: var(--muted); cursor: pointer; }
 
     /* Toolbar */
@@ -74,13 +74,13 @@
       gap: 10px 14px; padding: 10px 14px; max-width: calc(100vw - 32px);
     }
     #tools label { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); white-space: nowrap; }
-    #tools input[type="range"] { width: 110px; accent-color: #00ff41; }
+    #tools input[type="range"] { width: 110px; accent-color: #7fd8cf; }
     .btn {
-      padding: 8px 14px; border-radius: 999px; border: 1px solid rgba(0, 255, 65, 0.4); background: rgba(0, 0, 0, 0.45);
+      padding: 8px 14px; border-radius: 999px; border: 1px solid rgba(127, 216, 207, 0.4); background: rgba(0, 0, 0, 0.45);
       color: var(--green); font: 12px "JetBrains Mono", monospace; cursor: pointer; white-space: nowrap;
     }
-    .btn:hover { border-color: var(--green); box-shadow: 0 0 14px rgba(0, 255, 65, 0.25); }
-    .btn.hot { background: rgba(0, 255, 65, 0.12); }
+    .btn:hover { border-color: var(--green); box-shadow: 0 0 14px rgba(127, 216, 207, 0.25); }
+    .btn.hot { background: rgba(127, 216, 207, 0.12); }
     .hidden { display: none !important; }
 
     /* Hover tooltip and labels */
@@ -101,8 +101,8 @@
     #quiz h2 { margin: 2px 0 12px; font-size: 18px; }
     #quiz .opts { display: grid; gap: 8px; }
     #quiz .opt { padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.15); background: rgba(255, 255, 255, 0.04); text-align: left; cursor: pointer; font-size: 14px; }
-    #quiz .opt:hover { border-color: rgba(0, 255, 65, 0.5); }
-    #quiz .opt.right { border-color: #00ff41; background: rgba(0, 255, 65, 0.15); }
+    #quiz .opt:hover { border-color: rgba(127, 216, 207, 0.5); }
+    #quiz .opt.right { border-color: #7fd8cf; background: rgba(127, 216, 207, 0.15); }
     #quiz .opt.wrong { border-color: #ff4d6d; background: rgba(255, 77, 109, 0.15); }
     #quiz .score { font: 12px "JetBrains Mono", monospace; color: var(--green); }
     #quiz .row { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; }
@@ -151,8 +151,8 @@
 </head>
 <body>
   <div class="term glow mono">
-    <div id="cmd">&gt; plot3d(brain, resolution=neuron)</div>
-    <div class="dim" id="status">&gt; loading...</div>
+    <div id="cmd">Brain</div>
+    <div class="dim" id="status">loading…</div>
   </div>
 
   <nav class="panel" id="systems" aria-label="Body systems">
@@ -207,6 +207,7 @@
     <label id="xrayWrap"><span id="xrayLbl">x-ray</span> <input type="range" id="xray" min="0" max="100" value="85" /></label>
     <label id="cutWrap"><span id="cutLbl">cut</span> <input type="range" id="cut" min="0" max="100" value="0" /></label>
     <button class="btn" id="labelsBtn">🏷 labels</button>
+    <button class="btn" id="colourBtn">🎨 colour key</button>
     <button class="btn" id="quizBtn">🎯 quiz me</button>
     <button class="btn hot" id="animBtn"></button>
     <button class="btn hot" id="microBtn"></button>
@@ -229,10 +230,9 @@
     import * as THREE from "three";
     import { OrbitControls } from "three/addons/controls/OrbitControls.js";
     import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
-    import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
-    import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
-    import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
-    import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+    import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+    import * as Tissue from "./tissue.js";
+    const { rnd, clamp01, lerp, randDir, inEllipsoid, ellipsoidSurface, ellipsoidVolume, tube, beads, gridMesh, splitMesh, crv, line, tubeLen, valve, tree, merge, mirrorX, both, tint, toGeometry, tissueMaterial, setOpacity, humanBody } = Tissue;
 
     /* ================================================================
        Teaching content. Coordinates: +x = patient's LEFT, +y = superior,
@@ -311,7 +311,7 @@
         clin: ["Callosotomy for refractory epilepsy produces 'split-brain' disconnection signs", "Multiple sclerosis plaques at the callososeptal interface ('Dawson's fingers')", "Agenesis may be found incidentally"],
         pearl: "The splenium carries visual information between hemispheres: lesions can cause alexia without agraphia.",
       },
-      lv: {
+      latv: {
         name: "Lateral ventricles", latin: "Ventriculi laterales", group: "ventricles", color: "#3fa9ff",
         func: ["C-shaped CSF cavities: frontal horn, body, atrium, occipital and temporal horns", "Choroid plexus produces most of the ~500 mL of CSF made each day (about 150 mL circulates at a time)"],
         blood: "Choroid plexus: anterior and posterior choroidal arteries.",
@@ -1317,7 +1317,7 @@
       occipital: "Contralateral homonymous hemianopia (macula often spared); both sides → cortical blindness.",
       insula: "Altered taste and body awareness, autonomic instability (e.g. arrhythmias), blunted emotional awareness.",
       cc: "Disconnection: the hemispheres work alone — e.g. can't name an object held in the left hand (split brain).",
-      lv: "If CSF can't flow out: obstructive hydrocephalus — headache, vomiting, papilloedema, drowsiness.",
+      latv: "If CSF can't flow out: obstructive hydrocephalus — headache, vomiting, papilloedema, drowsiness.",
       v3: "Blockage enlarges both lateral ventricles (obstructive hydrocephalus).",
       v4: "Blocked aqueduct or 4th ventricle → lateral and third ventricles balloon; raised intracranial pressure.",
       thalamus: "Contralateral loss of all sensation, possible severe thalamic pain; reduced consciousness if both sides fail.",
@@ -1426,11 +1426,14 @@
     controls.minDistance = 0.5;
     controls.maxDistance = 16;
 
-    const composer = new EffectComposer(renderer);
-    composer.addPass(new RenderPass(scene, camera));
-    const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.55, 0.45, 0.4);
-    composer.addPass(bloom);
-    composer.addPass(new OutputPass());
+    // Studio light: soft room reflections for wet tissue, a warm key and a cool rim
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.0;
+    scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+    const key = new THREE.DirectionalLight(0xfff0e2, 2.4), rim = new THREE.DirectionalLight(0xbcd4ff, 1.3);
+    key.position.set(2.5, 3.5, 4);
+    rim.position.set(-3, 2, -4);
+    scene.add(key, rim);
 
     const disc = (() => {
       const c = document.createElement("canvas");
@@ -1445,158 +1448,7 @@
       return new THREE.CanvasTexture(c);
     })();
 
-    /* ================================================================
-       Point sampling helpers
-       ================================================================ */
-
     const V3 = THREE.Vector3;
-    let seed = 86;
-    const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
-    const clamp01 = (v) => Math.min(1, Math.max(0, v));
-    const lerp = (a, b, k) => a + (b - a) * k;
-    const randDir = () => {
-      const u = rnd() * 2 - 1, t = rnd() * Math.PI * 2, s = Math.sqrt(1 - u * u);
-      return [s * Math.cos(t), u, s * Math.sin(t)];
-    };
-    const inEllipsoid = (p, c, r, k = 1) =>
-      ((p[0] - c[0]) / r[0]) ** 2 + ((p[1] - c[1]) / r[1]) ** 2 + ((p[2] - c[2]) / r[2]) ** 2 < k;
-
-    // Folding pattern for gyri and sulci (sum of warped sines)
-    const gyri = (d) =>
-      Math.sin(8 * d[0] + 2.1 * Math.sin(6 * d[2])) * Math.cos(9 * d[2] + 1.7 * Math.sin(7 * d[1])) +
-      0.5 * Math.sin(13 * d[1] + 5 * d[0] + 2 * Math.sin(9 * d[2]));
-
-    function ellipsoidSurface(n, c, r, { noise = 0, folia = 0, taper = 0, keep } = {}) {
-      const P = [], S = [];
-      for (let tries = 0; P.length / 3 < n && tries < n * 30; tries++) {
-        const d = randDir();
-        let k = 1, shade = 0.85 + 0.15 * rnd();
-        if (noise) {
-          const v = gyri(d);
-          k = 1 + noise * v;
-          shade = 0.5 + 0.5 * clamp01((v + 0.6) / 1.4);
-        }
-        if (folia) {
-          const v = Math.sin(folia * d[1] + 3 * Math.sin(4 * d[0]));
-          k = 1 + 0.025 * v;
-          shade = 0.55 + 0.45 * clamp01((v + 1) / 2);
-        }
-        // Taper narrows the lower half into a cone (ventricles)
-        const tk = taper && d[1] < 0 ? 1 + taper * d[1] : 1;
-        const p = [c[0] + r[0] * d[0] * k * tk, c[1] + r[1] * d[1] * k, c[2] + r[2] * d[2] * k * tk];
-        if (keep && !keep(p, d)) continue;
-        P.push(...p);
-        S.push(shade);
-      }
-      return { P, S };
-    }
-
-    function ellipsoidVolume(n, c, r, keep) {
-      const P = [], S = [];
-      for (let tries = 0; P.length / 3 < n && tries < n * 30; tries++) {
-        const d = [rnd() * 2 - 1, rnd() * 2 - 1, rnd() * 2 - 1];
-        const q = d[0] ** 2 + d[1] ** 2 + d[2] ** 2;
-        if (q > 1) continue;
-        const p = [c[0] + r[0] * d[0], c[1] + r[1] * d[1], c[2] + r[2] * d[2]];
-        if (keep && !keep(p)) continue;
-        P.push(...p);
-        S.push(0.6 + 0.4 * Math.sqrt(q)); // brighter rim so volumes read as solid
-      }
-      return { P, S };
-    }
-
-    // Points on/inside a tube that follows curve(t) for t in [0,1]
-    function tube(n, curve, radius, { fill = 0.35 } = {}) {
-      const P = [], S = [];
-      const up = new V3(0, 1, 0), side = new V3(1, 0, 0);
-      for (let i = 0; i < n; i++) {
-        const t = rnd();
-        const a = new V3(...curve(Math.max(0, t - 0.005)));
-        const b = new V3(...curve(Math.min(1, t + 0.005)));
-        const c = new V3(...curve(t));
-        const tan = b.sub(a).normalize();
-        const ref = Math.abs(tan.dot(up)) > 0.9 ? side : up;
-        const n1 = new V3().crossVectors(tan, ref).normalize();
-        const n2 = new V3().crossVectors(tan, n1).normalize();
-        const ang = rnd() * Math.PI * 2;
-        const rr = radius(t) * (1 - fill + fill * rnd());
-        c.addScaledVector(n1, Math.cos(ang) * rr).addScaledVector(n2, Math.sin(ang) * rr);
-        P.push(c.x, c.y, c.z);
-        S.push(0.6 + 0.4 * (rr / Math.max(1e-6, radius(t))));
-      }
-      return { P, S };
-    }
-
-    // Smooth curve through control points, as a t → [x,y,z] function
-    const crv = (pts) => {
-      const c = new THREE.CatmullRomCurve3(pts.map((p) => new V3(...p)));
-      const f = (t) => c.getPoint(Math.min(1, Math.max(0, t))).toArray();
-      f.length3 = c.getLength();
-      return f;
-    };
-    const line = (a, b) => (t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
-    const tubeLen = (curve, perUnit) => Math.max(40, Math.round((curve.length3 || 1) * perUnit));
-
-    // A valve: annulus ring plus leaflet lines meeting near the centre
-    function valve(n, c, normal, R, leaflets) {
-      const nrm = new V3(...normal).normalize();
-      const u = new V3().crossVectors(nrm, Math.abs(nrm.y) > 0.9 ? new V3(1, 0, 0) : new V3(0, 1, 0)).normalize();
-      const w = new V3().crossVectors(nrm, u).normalize();
-      const P = [], S = [];
-      for (let i = 0; i < n; i++) {
-        let p;
-        if (rnd() < 0.55) {
-          const a = rnd() * Math.PI * 2, r = R * (0.9 + 0.1 * rnd());
-          p = new V3(...c).addScaledVector(u, Math.cos(a) * r).addScaledVector(w, Math.sin(a) * r);
-        } else {
-          const k = Math.floor(rnd() * leaflets);
-          const a = (k / leaflets) * Math.PI * 2 + (rnd() - 0.5) * 0.08;
-          const s = rnd();
-          p = new V3(...c).addScaledVector(u, Math.cos(a) * R * s).addScaledVector(w, Math.sin(a) * R * s).addScaledVector(nrm, 0.035 * (1 - s));
-        }
-        P.push(p.x, p.y, p.z);
-        S.push(0.8 + 0.2 * rnd());
-      }
-      return { P, S };
-    }
-
-    // Recursive branching tree (dendrites, bronchi, vessels)
-    function tree(start, dir, len, radius, depth, maxDepth, kids, out, spineOut) {
-      const end = start.clone().addScaledVector(dir, len);
-      const wob = new V3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).multiplyScalar(len * 0.25);
-      const mid = start.clone().lerp(end, 0.5).add(wob);
-      const curve = new THREE.QuadraticBezierCurve3(start, mid, end);
-      out.push(tube(Math.max(30, Math.round(300 * len)), (t) => curve.getPoint(t).toArray(), (t) => radius * (1 - 0.45 * t), { fill: 0.4 }));
-      if (spineOut && depth >= 1) {
-        const P = [], S = [];
-        for (let i = 0; i < 40 * len; i++) {
-          const p = curve.getPoint(rnd());
-          const o = new V3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize().multiplyScalar(radius + 0.03);
-          P.push(p.x + o.x, p.y + o.y, p.z + o.z);
-          S.push(1);
-        }
-        spineOut.push({ P, S });
-      }
-      if (depth < maxDepth) {
-        const k = depth === 0 ? kids + 1 : kids;
-        for (let i = 0; i < k; i++) {
-          const nd = dir.clone().add(new V3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).multiplyScalar(1.1)).normalize();
-          tree(end, nd, len * 0.68, radius * 0.64, depth + 1, maxDepth, kids, out, spineOut);
-        }
-      }
-    }
-
-    const merge = (...parts) => {
-      const out = { P: parts.flatMap((p) => p.P), S: parts.flatMap((p) => p.S) };
-      if (parts.some((p) => p.C)) out.C = parts.flatMap((p) => p.C || p.S.flatMap(() => [1, 1, 1]));
-      return out;
-    };
-    const mirrorX = (part) => ({ P: part.P.map((v, i) => (i % 3 === 0 ? -v : v)), S: part.S.slice() });
-    const both = (part) => merge(part, mirrorX(part));
-    const tint = (part, hex) => {
-      const c = new THREE.Color(hex);
-      return { ...part, C: part.S.flatMap(() => [c.r, c.g, c.b]) };
-    };
 
     /* ================================================================
        Scenes: one per body system, plus the microscopic zooms
@@ -1604,75 +1456,75 @@
 
     const SCENES = {
       brain: {
-        name: "brain", cmd: "plot3d(brain, resolution=neuron)", status: "mapping ~86 billion neurons into 28 structures",
+        name: "brain", cmd: "brain, resolution=neuron", status: "mapping ~86 billion neurons into 28 structures",
         groups: { lobes: "CEREBRAL LOBES", areas: "FUNCTIONAL CORTEX", deep: "DEEP STRUCTURES", ventricles: "VENTRICLES · CSF", hind: "BRAINSTEM · CEREBELLUM" },
-        shell: ["lobes", "areas"], xrayLabel: "x-ray cortex", cutLabel: "midline cut", midX: 0,
+        shell: ["lobes", "areas"], xrayLabel: "cortex opacity", cutLabel: "midline cut", midX: 0,
         micro: "neuron", view: { p: [3.0, 1.2, 2.5], t: [0, -0.1, -0.05] }, focus: 2.4, pick: 0.03,
       },
       neuron: {
-        name: "neuron", parent: "brain", cmd: "plot3d(neuron, zoom=×10,000)", status: "one cortical pyramidal-style neuron",
+        name: "neuron", parent: "brain", cmd: "neuron, zoom=×10,000", status: "one cortical pyramidal-style neuron",
         listTitle: "PARTS OF A NEURON", enterLabel: "🔬 zoom into a neuron",
         view: { p: [2.2, 3.6, 10.2], t: [2.4, 0, 0] }, focus: 2.2, pick: 0.06,
       },
       heart: {
-        name: "heart", cmd: "plot3d(heart, rate=72/min)", status: "19 structures · ~100,000 beats a day",
+        name: "heart", cmd: "heart, rate=72/min", status: "19 structures · ~100,000 beats a day",
         groups: { peri: "PERICARDIUM", chambers: "CHAMBERS", valves: "VALVES", vessels: "GREAT VESSELS", coronary: "CORONARY ARTERIES", conduction: "CONDUCTION SYSTEM" },
-        shell: ["peri", "chambers"], xrayLabel: "x-ray walls", cutLabel: "cut-away",
+        shell: ["peri", "chambers"], xrayLabel: "wall opacity", cutLabel: "cut-away",
         view: { p: [1.9, 0.8, 3.1], t: [0, 0.15, 0] }, focus: 1.8, pick: 0.03,
       },
       lungs: {
-        name: "lungs", cmd: "plot3d(lungs, breaths≈20,000/day)", status: "10 structures · ~300–500 million alveoli",
+        name: "lungs", cmd: "lungs, breaths≈20,000/day", status: "10 structures · ~300–500 million alveoli",
         groups: { airway: "AIRWAYS", lobes: "LUNG LOBES", pleura: "PLEURA", muscle: "RESPIRATORY MUSCLE", vessels: "PULMONARY VESSELS" },
-        shell: ["lobes", "pleura"], xrayLabel: "x-ray lung tissue", cutLabel: "cut-away",
+        shell: ["lobes", "pleura"], xr: 0.4, xrayLabel: "lung opacity", cutLabel: "cut-away",
         view: { p: [0.8, 0.5, 4.0], t: [0, 0.05, 0] }, focus: 2.1, pick: 0.03,
       },
       kidney: {
-        name: "kidney", cmd: "plot3d(left_kidney)", status: "8 structures · ~1 million nephrons",
+        name: "kidney", cmd: "left_kidney", status: "8 structures · ~1 million nephrons",
         groups: { outer: "CAPSULE · CORTEX", inner: "MEDULLA", collecting: "COLLECTING SYSTEM", vessels: "RENAL VESSELS", adrenal: "ADRENAL GLAND" },
-        shell: ["outer"], xrayLabel: "x-ray cortex", cutLabel: "cut-away",
+        shell: ["outer"], xr: 0.35, xrayLabel: "cortex opacity", cutLabel: "cut-away",
         micro: "nephron", view: { p: [-2.3, 0.5, 4.3], t: [-0.3, -0.3, 0] }, focus: 2.0, pick: 0.03,
       },
       nephron: {
-        name: "nephron", parent: "kidney", cmd: "plot3d(nephron, zoom=×1,000)", status: "one nephron, not to scale",
+        name: "nephron", parent: "kidney", cmd: "nephron, zoom=×1,000", status: "one nephron, not to scale",
         listTitle: "PARTS OF A NEPHRON", enterLabel: "🔬 zoom into a nephron",
         view: { p: [1.3, -0.5, 8.4], t: [1.1, -0.9, 0] }, focus: 2.4, pick: 0.06,
       },
     };
     Object.assign(SCENES, {
       body: {
-        name: "musculoskeletal system", cmd: "plot3d(body, layers=muscle+bone)", status: "23 structures · the major muscles and bones",
+        name: "musculoskeletal system", cmd: "body, layers=muscle+bone", status: "23 structures · the major muscles and bones",
         groups: { mneck: "HEAD & NECK MUSCLES", mtrunk: "TRUNK MUSCLES", mupper: "UPPER LIMB MUSCLES", mlower: "LOWER LIMB MUSCLES", axial: "AXIAL SKELETON", append: "APPENDICULAR SKELETON" },
-        shell: ["mneck", "mtrunk", "mupper", "mlower"], xrayLabel: "x-ray muscles", cutLabel: "cut-away",
-        micro: "fibre", view: { p: [2.2, 0.4, 4.3], t: [0, -0.05, 0] }, focus: 1.5, pick: 0.03,
+        shell: ["mneck", "mtrunk", "mupper", "mlower"], xrayLabel: "muscle opacity", cutLabel: "cut-away",
+        micro: "fibre", view: { p: [2.6, 0.45, 5.2], t: [0, 0.12, 0] }, focus: 1.5, pick: 0.03,
       },
       fibre: {
-        name: "muscle", parent: "body", cmd: "plot3d(sarcomere, zoom=×50,000)", status: "one sarcomere, ~2.5 µm long",
+        name: "muscle", parent: "body", cmd: "sarcomere, zoom=×50,000", status: "one sarcomere, ~2.5 µm long",
         listTitle: "PARTS OF A SARCOMERE", enterLabel: "🔬 zoom into a muscle fibre",
         view: { p: [1.5, 1.4, 3.4], t: [0, 0, 0] }, focus: 1.6, pick: 0.04,
       },
       gut: {
-        name: "digestive system", cmd: "plot3d(gut, length≈9 m)", status: "10 structures · mouth to anus ≈ 9 m",
+        name: "digestive system", cmd: "gut, length≈9 m", status: "10 structures · mouth to anus ≈ 9 m",
         groups: { upper: "UPPER GI TRACT", acc: "ACCESSORY ORGANS", lower: "LOWER GI TRACT", lymph: "LYMPHOID" }, cutLabel: "cut-away",
         view: { p: [0.9, 0.4, 3.3], t: [0.02, -0.1, 0] }, focus: 1.4, pick: 0.03,
       },
       eye: {
-        name: "eye", cmd: "plot3d(right_eye)", status: "11 structures · ~120 million rods, ~6 million cones",
+        name: "eye", cmd: "right_eye", status: "11 structures · ~120 million rods, ~6 million cones",
         groups: { outer: "OUTER COAT", uvea: "UVEA (MIDDLE COAT)", inner: "RETINA (INNER COAT)", optics: "OPTICAL MEDIA", muscles: "EXTRAOCULAR MUSCLES" },
-        shell: ["outer"], xrayLabel: "x-ray sclera", cutLabel: "cut-away",
+        shell: ["outer"], xr: 0.35, xrayLabel: "sclera opacity", cutLabel: "cut-away",
         view: { p: [2.9, 1.2, 3.4], t: [0, 0, -0.3] }, focus: 1.8, pick: 0.04,
       },
       ear: {
-        name: "ear", cmd: "plot3d(right_ear)", status: "9 structures · hearing 20 Hz–20 kHz",
+        name: "ear", cmd: "right_ear", status: "9 structures · hearing 20 Hz–20 kHz",
         groups: { outer: "OUTER EAR", middle: "MIDDLE EAR", inner: "INNER EAR", nerve: "NERVE" }, cutLabel: "cut-away",
         view: { p: [-0.5, 0.9, 3.6], t: [-0.35, 0, 0] }, focus: 1.3, pick: 0.03,
       },
       endo: {
-        name: "endocrine system", cmd: "plot3d(endocrine)", status: "7 glands that talk through the blood",
+        name: "endocrine system", cmd: "endocrine", status: "7 glands that talk through the blood",
         groups: { central: "BRAIN–PITUITARY", neck: "NECK & CHEST", abdo: "ABDOMEN & PELVIS" }, cutLabel: "cut-away",
         view: { p: [1.5, 0.6, 3.4], t: [0, 0.25, 0] }, focus: 1.2, pick: 0.03,
       },
       repro: {
-        name: "reproductive system", cmd: "plot3d(reproductive)", status: "10 structures · female (left) and male (right)",
+        name: "reproductive system", cmd: "reproductive", status: "10 structures · female (left) and male (right)",
         groups: { female: "FEMALE", male: "MALE" }, cutLabel: "cut-away",
         view: { p: [0.3, 0.4, 3.4], t: [0.05, -0.15, 0] }, focus: 1.3, pick: 0.03,
       },
@@ -1685,33 +1537,44 @@
       scene.add(sc.group);
     }
 
-    const structures = [];
+    const structures = [], later = [];
     const clipPlane = new THREE.Plane(new V3(-1, 0, 0), 100);
 
-    function addStructure(sceneKey, id, part, { size = 0.026, opacity = 0.8, bilateral = false, labelAt, parent } = {}) {
+    // Natural tissue colours; the "colour key" button blends in each structure's study colour
+    const REAL = {
+      ...Object.fromEntries("frontal parietal temporal occipital motor somato broca wernicke insula".split(" ").map((k) => [k, "#d9a79b"])),
+      cc: "#eadfd0", thalamus: "#c79a8c", hypothalamus: "#cf9d8d", pituitary: "#d98f84", pineal: "#c98d7c", chiasm: "#f0e6d0", caudate: "#b98a80", putamen: "#b5837a", gp: "#d3b09a", hippocampus: "#d0a08f", amygdala: "#bf8a7f",
+      latv: "#8fb9cf", v3: "#8fb9cf", v4: "#8fb9cf", midbrain: "#e3c4b0", pons: "#e6c9b6", medulla: "#e3c4b0", cerebellum: "#cf9484", cord: "#eddcc6",
+      peri: "#e8d9c4", ra: "#a8423c", rv: "#a33a34", la: "#b5473f", lv: "#9e3029", septum: "#8f2c27", aorta: "#d8776a", pa: "#7f86b5", venae: "#5c6ea6", pveins: "#c9625c", rca: "#d4413a", lca: "#d4413a",
+      tricuspid: "#f0e3cf", pvalve: "#f0e3cf", mitral: "#f0e3cf", avalve: "#f0e3cf", sa: "#f2d35e", av: "#f2d35e", his: "#f2d35e",
+      trachea: "#e9cfc4", bronchi: "#e6bfb3", rul: "#e0a09b", rml: "#dd9a95", rll: "#d8938e", lul: "#e0a09b", lll: "#d8938e", pleura: "#e8d8d4", diaphragm: "#a8483f",
+      capsule: "#e2c3b4", cortex: "#a04a3c", rmedulla: "#7d2f2b", calyces: "#ead7b0", ureter: "#e2c5a4", rartery: "#c9352f", rvein: "#4c5f9e", adrenal: "#e0b04f", adrenals: "#e0b04f",
+      oesophagus: "#d69a8c", stomach: "#d98d80", duodenum: "#dd9c86", pancreas: "#e6c07d", liver: "#7e2f25", gallbladder: "#6f8f3f", spleen: "#6d2a3c", smallint: "#e2a394", largeint: "#cf9180", appendix: "#d98f7d",
+      sclera: "#f4f0ea", cornea: "#dceaf2", iris: "#6b4a2c", lens: "#eef3f5", ciliary: "#7a4a35", choroid: "#7a2f22", retina: "#e08a5a", fovea: "#c9a03a", disc: "#f3e3bd", vitreous: "#e6f1f5", eom: "#a83f38",
+      auricle: "#d9a287", canal: "#d8a591", tm: "#e8d8cf", ossicles: "#f1e8d6", eustachian: "#dba597", cochlea: "#e9dcc4", canals: "#e9dcc4", vestibule: "#e4d2b8", cn8: "#f0e2b6",
+      hp: "#d98f84", thyroid: "#a8443c", parathyroid: "#d9a253", thymus: "#e3b9a6", islets: "#e2b458", gonads: "#e8cfc2", uterus: "#cf7f78", tubes: "#dd9c92", ovaries: "#ecdccf", cervixv: "#d98e88", testes: "#e9d6c9", epididymis: "#d8ab98", vas: "#ead9c8", svesicle: "#dfb9a4", prostate: "#b97768", urethra: "#d39a8b",
+    };
+    const BONE = "skull spine ribcage girdle humerus forearm pelvis femur leg".split(" "), MUSCLE = "scm trap deltoid pec biceps triceps lats rectus extobl glut quads hams gastroc tibant".split(" ");
+    BONE.forEach((k) => (REAL[k] = "#eee4cf"));
+    MUSCLE.forEach((k) => (REAL[k] = "#a33a33"));
+    // See-through layers; everything else is solid
+    const CLEAR = { peri: 0.12, pleura: 0.12, capsule: 0.25, vitreous: 0.12, cornea: 0.35, lens: 0.3, bowman: 0.3, myelin: 0.45, sr: 0.5, canal: 0.4, tm: 0.75, titin: 0.8, soma: 0.5, ptc: 0.75, zdisc: 0.6, mline: 0.6 };
+    let colourKey = false;
+    const realColour = (s) => new THREE.Color(REAL[s.id] || s.meta.real || s.meta.color);
+    const paint = (s) => (s.ownColour ? new THREE.Color(0xffffff) : realColour(s).lerp(new THREE.Color(s.meta.color), colourKey ? 0.85 : s.scene === "brain" ? 0.16 : 0));
+
+    function addStructure(sceneKey, id, part, { bilateral = false, labelAt, parent, clear, scale, relief, wet } = {}) {
       const sc = SCENES[sceneKey];
       const meta = INFO[id];
-      const n = part.P.length / 3;
-      const target = new Float32Array(part.P);
-      const start = new Float32Array(n * 3);
-      const col = new Float32Array(n * 3);
-      const base = new THREE.Color(meta.color);
-      for (let i = 0; i < n; i++) {
-        const s = part.S[i];
-        const r = part.C ? part.C[i * 3] : base.r, g = part.C ? part.C[i * 3 + 1] : base.g, b = part.C ? part.C[i * 3 + 2] : base.b;
-        col[i * 3] = r * s; col[i * 3 + 1] = g * s; col[i * 3 + 2] = b * s;
-        // Intro: points start in a swirling cloud and settle into place
-        const a = rnd() * Math.PI * 2, rr = 3 + rnd() * 4;
-        start[i * 3] = Math.cos(a) * rr; start[i * 3 + 1] = (rnd() - 0.5) * 5; start[i * 3 + 2] = Math.sin(a) * rr;
-      }
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(target), 3));
-      geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
-      const mat = new THREE.PointsMaterial({
-        size, map: disc, vertexColors: true, transparent: true, opacity, depthWrite: false,
-        blending: THREE.AdditiveBlending, clippingPlanes: sc.parent ? [] : [clipPlane],
-      });
-      const points = new THREE.Points(geo, mat);
+      const geo = toGeometry(part);
+      const target = geo.attributes.position.array.slice();
+      const n = target.length / 3;
+      const baseOpacity = clear ?? CLEAR[id] ?? 1;
+      const dry = BONE.includes(id);
+      const mat = tissueMaterial({ opacity: baseOpacity, scale: scale ?? 24, relief: relief ?? (dry ? 0.18 : 0.28), wet: wet ?? (dry ? 0.1 : 0.55), planes: sc.parent ? [] : [clipPlane] });
+      mat.emissive.set(meta.color);
+      mat.emissiveIntensity = 0;
+      const points = new THREE.Mesh(geo, mat);
       const host = parent || sc.group;
       host.add(points);
 
@@ -1731,24 +1594,16 @@
       label.visible = false;
       host.add(label);
 
-      const s = { id, meta, scene: sceneKey, points, mat, size, baseOpacity: opacity, target, start, centroid, label, visible: true };
+      const s = { id, meta, scene: sceneKey, points, mat, size: 1, baseOpacity, target, centroid, label, visible: true, ownColour: part.G.some((g) => g.rgb) };
+      mat.color.copy(paint(s));
       structures.push(s);
       return s;
     }
     const get = (id) => structures.find((s) => s.id === id);
 
-    // Grid floor + orientation labels, like a plot frame
+    // Orientation labels around the model
     function addFrame(sceneKey, floorY, half) {
       const g = SCENES[sceneKey].group;
-      const grid = new THREE.GridHelper(half * 2.5, 32, 0x00ff41, 0x00ff41);
-      grid.position.y = floorY;
-      grid.material.transparent = true;
-      grid.material.opacity = 0.12;
-      g.add(grid);
-      const axisMat = new THREE.LineBasicMaterial({ color: 0x00ff41, transparent: true, opacity: 0.45 });
-      for (const [a, b] of [[[-half, floorY, 0], [half, floorY, 0]], [[0, floorY, -half], [0, floorY, half]]]) {
-        g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new V3(...a), new V3(...b)]), axisMat));
-      }
       for (const [text, pos] of [["ANTERIOR", [0, floorY, half + 0.15]], ["POSTERIOR", [0, floorY, -half - 0.15]], ["LEFT", [half + 0.2, floorY, 0]], ["RIGHT", [-half - 0.2, floorY, 0]]]) {
         const el = document.createElement("div");
         el.className = "axis";
@@ -1770,39 +1625,25 @@
       const zCentral = (y) => -0.05 + (0.92 - y) * 0.36; // central sulcus slants forward as it descends
 
       const keys = ["frontal", "parietal", "temporal", "occipital", "motor", "somato", "broca", "wernicke"];
-      const buckets = Object.fromEntries(keys.map((k) => [k, { P: [], S: [] }]));
-      const put = (k, p, s) => { buckets[k].P.push(...p); buckets[k].S.push(s); };
+      const buckets = Object.fromEntries(keys.map((k) => [k, { G: [] }]));
 
       for (const side of [1, -1]) {
         const hc = [HEMI.c[0] * side, HEMI.c[1], HEMI.c[2]];
         const tc = [TEMP.c[0] * side, TEMP.c[1], TEMP.c[2]];
-        const hemi = ellipsoidSurface(17000, hc, HEMI.r, { noise: 0.045 });
-        for (let i = 0; i < hemi.S.length; i++) {
-          const p = hemi.P.slice(i * 3, i * 3 + 3);
-          const [x, y, z] = p;
-          if (inEllipsoid(p, tc, TEMP.r, 0.92)) continue; // union with the temporal lobe
-          if (Math.abs(x) < 0.025) continue; // longitudinal fissure
-          if (y < 0.02 && Math.abs(x) < 0.33 && z < 0.38 && z > -0.62) continue; // room for diencephalon and brainstem
+        const part = (m, classify) => { for (const [k, g] of Object.entries(splitMesh(m, classify))) buckets[k].G.push(g); };
+        part(ellipsoidSurface(26000, hc, HEMI.r, { noise: 0.05, warp: (p) => { // flat medial wall along the longitudinal fissure
+          const x = p[0] * side; return [side * Math.max(0.018, x), p[1], p[2]]; } }).G[0], ([x, y, z]) => {
+          if (inEllipsoid([x, y, z], tc, TEMP.r, 0.9)) return null; // union with the temporal lobe
+          if (y < 0.02 && Math.abs(x) < 0.33 && z < 0.38 && z > -0.62) return null; // room for diencephalon and brainstem
           const zc = zCentral(y);
-          if (y > 0.0 && Math.abs(z - zc) < 0.013 && Math.abs(x) > 0.08) continue; // central sulcus groove
-          const s = hemi.S[i];
-          if (z < -0.7 + (y - 0.3) * 0.12) put("occipital", p, s);
-          else if (z > zc + 0.14) {
-            const isBroca = side === 1 && x > 0.3 && z > 0.36 && z < 0.74 && y > 0.02 && y < 0.36;
-            put(isBroca ? "broca" : "frontal", p, s);
-          } else if (z > zc) put("motor", p, s);
-          else if (z > zc - 0.14) put("somato", p, s);
-          else put("parietal", p, s);
-        }
-        const temp = ellipsoidSurface(5200, tc, TEMP.r, {
-          noise: 0.05,
-          keep: (p) => !inEllipsoid(p, hc, HEMI.r, 0.9) && Math.abs(p[0]) > 0.3,
+          if (z < -0.7 + (y - 0.3) * 0.12) return "occipital";
+          if (z > zc + 0.14) return side === 1 && x > 0.3 && z > 0.36 && z < 0.74 && y > 0.02 && y < 0.36 ? "broca" : "frontal";
+          return z > zc ? "motor" : z > zc - 0.14 ? "somato" : "parietal";
         });
-        for (let i = 0; i < temp.S.length; i++) {
-          const p = temp.P.slice(i * 3, i * 3 + 3);
-          const isWernicke = side === 1 && p[2] < -0.18 && p[2] > -0.56 && p[1] > -0.04;
-          put(isWernicke ? "wernicke" : "temporal", p, temp.S[i]);
-        }
+        part(ellipsoidSurface(14000, tc, TEMP.r, { noise: 0.06 }).G[0], (p) => {
+          if (inEllipsoid(p, hc, HEMI.r, 0.88)) return null;
+          return side === 1 && p[2] < -0.18 && p[2] > -0.56 && p[1] > -0.04 ? "wernicke" : "temporal";
+        });
       }
 
       for (const k of ["frontal", "parietal", "temporal", "occipital"]) addStructure("brain", k, buckets[k], { size: 0.024, opacity: 0.75, bilateral: true });
@@ -1823,22 +1664,13 @@
       };
       const lvRadius = (t) => (t < 0.15 ? 0.055 : t < 0.6 ? 0.042 : 0.042 - 0.018 * ((t - 0.6) / 0.4));
 
-      addStructure("brain", "cc", (() => {
-        const P = [], S = [];
-        for (let i = 0; i < 4200; i++) {
-          const t = rnd();
-          const z = 0.44 - 0.92 * t;
-          // Genu curls down at the front; splenium is thickened at the back
-          const y = 0.38 + 0.1 * Math.sin(Math.PI * t) - (t < 0.08 ? (0.08 - t) * 1.6 : 0);
-          const w = 0.42 * Math.pow(Math.sin(Math.PI * Math.min(0.97, t * 0.94 + 0.03)), 0.6) + 0.05;
-          const thick = t > 0.82 ? 0.065 : t < 0.12 ? 0.05 : 0.032;
-          P.push((rnd() * 2 - 1) * w, y + (rnd() - 0.5) * thick, z);
-          S.push(0.65 + 0.35 * rnd());
-        }
-        return { P, S };
-      })(), { size: 0.022, opacity: 0.6 });
+      // Corpus callosum: an arched plate; genu curls down, splenium is thicker
+      addStructure("brain", "cc", { G: [gridMesh(50, 40, (t, v) => {
+        const a = v * Math.PI * 2, w = 0.42 * Math.pow(Math.sin(Math.PI * Math.min(0.97, t * 0.94 + 0.03)), 0.6) + 0.02, thick = (t > 0.82 ? 0.036 : t < 0.12 ? 0.028 : 0.018) * Math.min(1, Math.sin(Math.PI * t) * 8 + 0.02);
+        return [[Math.cos(a) * w, 0.38 + 0.1 * Math.sin(Math.PI * t) - (t < 0.08 ? (0.08 - t) * 1.6 : 0) + Math.sin(a) * thick, 0.44 - 0.92 * t], 1];
+      }, { poles: true })] });
 
-      addStructure("brain", "lv", both(tube(2600, lvCurve, lvRadius, { fill: 0.3 })), { size: 0.025, opacity: 0.9, bilateral: true });
+      addStructure("brain", "latv", both(tube(2600, lvCurve, lvRadius, { fill: 0.3 })), { size: 0.025, opacity: 0.9, bilateral: true });
       addStructure("brain", "v3", ellipsoidVolume(700, [0, 0.07, -0.1], [0.016, 0.12, 0.15]), { size: 0.025, opacity: 0.95 });
       addStructure("brain", "v4", merge(
         tube(350, (t) => [0, 0.0 - 0.3 * t, -0.24 - 0.04 * t], () => 0.014, { fill: 0.5 }),
@@ -1925,24 +1757,15 @@
         ellipsoidSurface(b[1] === 0 ? 900 : 420, b, b[1] === 0 ? [0.15, 0.16, 0.16] : [0.1, 0.1, 0.1]),
       ))), { size: 0.032, opacity: 0.9, labelAt: [6.7, 0.62, 0.2] });
 
-      const vesP = [], vesS = [];
+      const vesP = [];
       NEURON.vesicleHomes = [];
-      for (let i = 0; i < 46; i++) {
-        const p = [6.86 + 0.02 + rnd() * 0.09, (rnd() - 0.5) * 0.2, (rnd() - 0.5) * 0.2];
-        NEURON.vesicleHomes.push(p);
-        vesP.push(...p);
-        vesS.push(1);
-      }
-      NEURON.vesicles = addStructure("neuron", "vesicles", { P: vesP, S: vesS }, { size: 0.065, opacity: 1, labelAt: [6.9, -0.28, 0.1] });
-
-      const postSurf = ellipsoidSurface(1600, [7.62, 0, 0], [0.5, 0.5, 0.5], { keep: (p) => p[0] < 7.3 });
-      const recP = [], recS = [];
-      for (let i = 0; i < 160; i++) {
-        const y = (rnd() - 0.5) * 0.24, z = (rnd() - 0.5) * 0.24;
-        recP.push(7.62 - Math.sqrt(Math.max(0, 0.25 - y * y - z * z)), y, z);
-        recS.push(1.3);
-      }
-      NEURON.cleft = addStructure("neuron", "cleft", merge(postSurf, { P: recP, S: recS }), { size: 0.034, opacity: 0.85, labelAt: [7.2, 0.5, 0] });
+      for (let i = 0; i < 46; i++) { const p = [6.88 + rnd() * 0.09, (rnd() - 0.5) * 0.2, (rnd() - 0.5) * 0.2]; NEURON.vesicleHomes.push(p); vesP.push(...p); }
+      const ves = beads(vesP, 0.018, 6);
+      NEURON.perVesicle = ves.per;
+      NEURON.vesicles = addStructure("neuron", "vesicles", ves, { labelAt: [6.9, -0.28, 0.1] });
+      const recP = [];
+      for (let i = 0; i < 90; i++) { const y = (rnd() - 0.5) * 0.24, z = (rnd() - 0.5) * 0.24; recP.push(7.62 - Math.sqrt(0.25 - y * y - z * z), y, z); }
+      NEURON.cleft = addStructure("neuron", "cleft", merge(ellipsoidSurface(1600, [7.62, 0, 0], [0.5, 0.5, 0.5], { keep: (p) => p[0] < 7.3 }), beads(recP, 0.012, 5)), { labelAt: [7.2, 0.5, 0] });
 
       const g = SCENES.neuron.group;
       NEURON.pulse = new THREE.Sprite(new THREE.SpriteMaterial({ map: disc, color: 0x9dffb8, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
@@ -2068,25 +1891,21 @@
       const R = { c: [-0.5, 0.0, 0.0], r: [0.4, 0.86, 0.46] };
       const L = { c: [0.52, -0.03, 0.0], r: [0.37, 0.8, 0.43] };
       const oblique = (z) => 0.4 - 1.278 * (z + 0.45); // oblique fissure: high at the back, low at the front
-      const lobes = { rul: { P: [], S: [] }, rml: { P: [], S: [] }, rll: { P: [], S: [] }, lul: { P: [], S: [] }, lll: { P: [], S: [] } };
-      const put = (k, p, s) => { lobes[k].P.push(...p); lobes[k].S.push(s); };
-      const shade = () => 0.55 + 0.45 * rnd();
+      const lobes = { rul: { G: [] }, rml: { G: [] }, rll: { G: [] }, lul: { G: [] }, lll: { G: [] } };
       for (const [lung, side] of [[R, "r"], [L, "l"]]) {
-        const surf = ellipsoidSurface(10000, lung.c, lung.r, { noise: 0.012 });
-        const vol = ellipsoidVolume(3500, lung.c, [lung.r[0] * 0.95, lung.r[1] * 0.95, lung.r[2] * 0.95]);
-        const all = merge(surf, vol);
-        for (let i = 0; i < all.S.length; i++) {
-          const p = all.P.slice(i * 3, i * 3 + 3);
-          const [x, y, z] = p;
-          if (side === "l" && x < 0.44 && y < 0.08 && z > 0.02) continue; // cardiac notch
+        const body = ellipsoidSurface(16000, lung.c, lung.r, { noise: 0.004, warp: (p) => { // cardiac notch, narrower apex, hollow base over the diaphragm
+          let [x, y, z] = p;
+          const up = clamp01((y - 0.1) / 0.75); x = lung.c[0] + (x - lung.c[0]) * (1 - 0.35 * up * up); z *= 1 - 0.25 * up * up;
+          if (side === "l" && z > -0.1) x = Math.max(x, 0.2 + 0.26 * clamp01((z + 0.1) / 0.3) * clamp01((0.25 - y) / 0.3));
+          const dome = -0.86 + 0.27 * Math.exp(-((Math.abs(x) - 0.5) ** 2 + z * z) / 0.17);
+          return [x, Math.max(y, dome), z]; } }).G[0];
+        for (const [k, g] of Object.entries(splitMesh(body, ([, y, z]) => {
           const yo = oblique(z);
-          if (Math.abs(y - yo) < 0.022) continue; // oblique fissure
-          const lower = y < yo;
-          if (side === "r") {
-            if (!lower && Math.abs(y - 0.08) < 0.018) continue; // horizontal fissure
-            put(lower ? "rll" : y < 0.08 ? "rml" : "rul", p, i < surf.S.length ? all.S[i] : shade() * 0.7);
-          } else put(lower ? "lll" : "lul", p, i < surf.S.length ? all.S[i] : shade() * 0.7);
-        }
+          if (Math.abs(y - yo) < 0.009) return null; // oblique fissure
+          if (y < yo) return side === "r" ? "rll" : "lll";
+          if (side === "l") return "lul";
+          return Math.abs(y - 0.08) < 0.007 ? null : y < 0.08 ? "rml" : "rul"; // horizontal fissure
+        }))) lobes[k].G.push(g);
       }
       for (const k of Object.keys(lobes)) LUNGS[k] = addStructure("lungs", k, lobes[k], { size: 0.022, opacity: 0.6 });
 
@@ -2096,14 +1915,12 @@
       ), { size: 0.018, opacity: 0.25, labelAt: [-0.92, -0.3, 0.1] });
 
       // Trachea with cartilage rings
-      const trach = { P: [], S: [] };
-      for (let i = 0; i < 2400; i++) {
-        const y = 0.42 + rnd() * 0.73, a = rnd() * Math.PI * 2;
-        trach.P.push(Math.cos(a) * 0.075, y, Math.sin(a) * 0.075 + 0.02);
-        const ring = 0.5 + 0.5 * Math.sin(y * 95);
-        trach.S.push(Math.sin(a) < -0.6 ? 0.45 : 0.5 + 0.5 * ring); // open posteriorly (trachealis)
-      }
-      LUNGS.trachea = addStructure("lungs", "trachea", trach, { size: 0.022, opacity: 0.95 });
+      const trach = { G: [gridMesh(150, 40, (u, v) => {
+        const y = 1.15 - u * 0.73, a = v * Math.PI * 2, ring = 0.5 + 0.5 * Math.sin(y * 95), back = Math.sin(a) < -0.55;
+        const r = 0.072 + (back ? -0.008 : 0.008 * ring); // C-shaped cartilage rings, open at the back
+        return [[Math.cos(a) * r, y, Math.sin(a) * r + 0.02], back ? 0.8 : 0.8 + 0.2 * ring];
+      })] };
+      LUNGS.trachea = addStructure("lungs", "trachea", trach);
 
       const bronchi = [];
       const carina = new V3(0, 0.42, 0.01);
@@ -2123,15 +1940,9 @@
       }
       LUNGS.pvessels = addStructure("lungs", "pvessels", merge(tint(merge(...arteries), "#4f7dff"), tint(merge(...veins), "#ff5a6e")), { size: 0.02, opacity: 0.85, labelAt: [-0.3, 0.05, 0.2] });
 
-      const dia = { P: [], S: [] };
+      const dia = { G: [] };
       const domeY = (x, z) => -0.86 + 0.24 * Math.exp(-((x + 0.48) ** 2 + z * z) / 0.17) + 0.2 * Math.exp(-((x - 0.5) ** 2 + z * z) / 0.16);
-      for (let i = 0; i < 5200; i++) {
-        const x = (rnd() * 2 - 1) * 1.0, z = (rnd() * 2 - 1) * 0.52;
-        if ((x / 1.0) ** 2 + (z / 0.52) ** 2 > 1) continue;
-        const y = domeY(x, z);
-        dia.P.push(x, y, z);
-        dia.S.push(0.55 + 0.45 * clamp01((y + 0.9) / 0.3));
-      }
+      dia.G.push(gridMesh(40, 90, (u, v) => { const a = v * Math.PI * 2, x = Math.cos(a) * u, z = Math.sin(a) * u * 0.52; return [[x, domeY(x, z), z], 0.75 + 0.25 * Math.abs(Math.sin(a * 24))]; }, {}));
       LUNGS.diaphragm = addStructure("lungs", "diaphragm", dia, { size: 0.02, opacity: 0.75, labelAt: [0, -0.86, 0.45] });
       addFrame("lungs", -1.2, 1.4);
     }
@@ -2148,18 +1959,7 @@
         return p;
       };
       const sinus = (p) => p[0] < -0.14 && Math.abs(p[1]) < 0.3; // renal sinus stays open
-      const shell = (n, s0, s1, keepSinus) => {
-        const P = [], S = [];
-        while (P.length / 3 < n) {
-          const d = randDir();
-          const s = lerp(s0, s1, rnd());
-          const p = bean(d, s);
-          if (!keepSinus && sinus(p)) continue;
-          P.push(...p);
-          S.push(0.6 + 0.4 * ((s - s0) / Math.max(1e-6, s1 - s0)));
-        }
-        return { P, S };
-      };
+      const shell = (n, s0, s1) => ({ G: [s0, s1].map((s) => ellipsoidSurface(n, [0, 0, 0], KR, { warp: (p, d) => bean(d, s), keep: (p) => !sinus(p) }).G[0]) });
       addStructure("kidney", "capsule", shell(3400, 1.03, 1.035, false), { size: 0.02, opacity: 0.4, labelAt: [0.42, 0.3, 0.1] });
       addStructure("kidney", "cortex", shell(7000, 0.82, 1.0, false), { size: 0.022, opacity: 0.6, labelAt: [0.3, -0.5, 0.15] });
 
@@ -2248,9 +2048,8 @@
 
     // Faint points for context (body outline, bladder...) that aren't tappable structures
     const decor = (sceneKey, part, color, opacity = 0.12, size = 0.018) => {
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(part.P), 3));
-      SCENES[sceneKey].group.add(new THREE.Points(geo, new THREE.PointsMaterial({ size, map: disc, color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending, clippingPlanes: [clipPlane] })));
+      const mat = tissueMaterial({ color, opacity: Math.min(0.5, opacity), planes: [clipPlane] });
+      SCENES[sceneKey].group.add(new THREE.Mesh(toGeometry(part), mat));
     };
     const ring = (n, c, u, v, R, r) => tube(n, (t) => {
       const a = t * Math.PI * 2;
@@ -2313,24 +2112,16 @@
         const y = i * 0.16 + (j % 2 ? 0.08 : 0), z = j * 0.14;
         if (y * y + z * z < 0.42 ** 2) { thick.push([y, z]); thin.push([y + 0.08, z + 0.047]); }
       }
-      const myo = [], heads = { P: [], S: [] };
+      const myo = [], hp = [];
       for (const [y, z] of thick) {
-        myo.push(tube(160, line([-0.8, y, z], [0.8, y, z]), () => 0.02, { fill: 0.5 }));
-        for (let k = 0; k < 50; k++) {
-          const x = (rnd() < 0.5 ? -1 : 1) * (0.14 + rnd() * 0.64), a = rnd() * Math.PI * 2;
-          heads.P.push(x, y + Math.cos(a) * 0.045, z + Math.sin(a) * 0.045);
-          heads.S.push(1);
-        }
+        myo.push(tube(160, line([-0.8, y, z], [0.8, y, z]), () => 0.02));
+        for (let k = 0; k < 44; k++) { const x = (k % 2 ? -1 : 1) * (0.14 + (k / 44) * 0.64), a = k * 2.1; hp.push(x, y + Math.cos(a) * 0.04, z + Math.sin(a) * 0.04); }
       }
-      FIBRE.myosin = addStructure("fibre", "myosin", merge(...myo, heads), { size: 0.024, opacity: 0.9, labelAt: [0.5, 0.5, 0] });
+      FIBRE.myosin = addStructure("fibre", "myosin", merge(...myo, beads(hp, 0.012, 4)), { labelAt: [0.5, 0.5, 0] });
       const act = [];
       for (const [y, z] of thin) act.push(tube(90, line([-Z, y, z], [-0.22, y, z]), () => 0.01), tube(90, line([0.22, y, z], [Z, y, z]), () => 0.01));
       FIBRE.actin = addStructure("fibre", "actin", merge(...act), { size: 0.02, opacity: 0.9, labelAt: [-0.95, -0.5, 0] });
-      const discAt = (x, n, R) => {
-        const P = [], S = [];
-        for (let i = 0; i < n; i++) { const r = Math.sqrt(rnd()) * R, a = rnd() * Math.PI * 2; P.push(x + (rnd() - 0.5) * 0.03 + 0.02 * Math.sin(a * 8), Math.cos(a) * r, Math.sin(a) * r); S.push(0.7 + 0.3 * rnd()); }
-        return { P, S };
-      };
+      const discAt = (x, n, R) => ellipsoidVolume(1500, [x, 0, 0], [0.018, R, R]);
       FIBRE.zdisc = addStructure("fibre", "zdisc", merge(discAt(-Z, 900, 0.5), discAt(Z, 900, 0.5)), { size: 0.022, opacity: 0.85, labelAt: [Z, 0.6, 0] });
       addStructure("fibre", "mline", discAt(0, 700, 0.45), { size: 0.02, opacity: 0.6, labelAt: [0, 0.6, 0] });
       const tit = [];
@@ -2385,17 +2176,16 @@
        ================================================================ */
     const EYE = {};
     {
-      addStructure("eye", "sclera", ellipsoidSurface(4500, [0, 0, 0], [1, 1, 1], { keep: (p) => p[2] < 0.78 }), { size: 0.02, opacity: 0.45, labelAt: [0.7, 0.6, -0.3] });
-      EYE.cornea = addStructure("eye", "cornea", ellipsoidSurface(1500, [0, 0, 0.55], [0.6, 0.6, 0.6], { keep: (p) => p[2] > 0.86 }), { size: 0.02, opacity: 0.7, labelAt: [0, 0.3, 1.12] });
-      const iris = { P: [], S: [] };
-      for (let i = 0; i < 1800; i++) { const r = 0.18 + rnd() * 0.34, a = rnd() * Math.PI * 2; iris.P.push(r * Math.cos(a), r * Math.sin(a), 0.78 - 0.04 * (r - 0.18)); iris.S.push(0.5 + 0.5 * Math.abs(Math.sin(a * 30))); }
+      addStructure("eye", "sclera", ellipsoidSurface(4500, [0, 0, 0], [1, 1, 1], { axis: "z", keep: (p) => p[2] < 0.78 }), { size: 0.02, opacity: 0.45, labelAt: [0.7, 0.6, -0.3] });
+      EYE.cornea = addStructure("eye", "cornea", ellipsoidSurface(1500, [0, 0, 0.55], [0.6, 0.6, 0.6], { axis: "z", keep: (p) => p[2] > 0.86 }), { size: 0.02, opacity: 0.7, labelAt: [0, 0.3, 1.12] });
+      const iris = { G: [gridMesh(16, 180, (u, v) => { const r = 0.18 + u * 0.36, a = v * Math.PI * 2, f = Math.abs(Math.sin(a * 45 + Math.sin(u * 5) * 2)); return [[r * Math.cos(a), r * Math.sin(a), 0.78 - 0.04 * u + 0.008 * f], u < 0.08 ? 0.35 : 0.6 + 0.6 * f]; }, {})] };
       EYE.iris = addStructure("eye", "iris", iris, { size: 0.022, opacity: 0.9, labelAt: [-0.3, 0.32, 0.8] });
       EYE.lens = addStructure("eye", "lens", ellipsoidVolume(1800, [0, 0, 0.58], [0.36, 0.36, 0.15]), { size: 0.02, opacity: 0.7 });
       const zon = [ring(900, [0, 0, 0.66], [1, 0, 0], [0, 1, 0], 0.53, 0.05)];
       for (let k = 0; k < 36; k++) { const a = (k / 36) * Math.PI * 2; zon.push(tube(30, line([0.5 * Math.cos(a), 0.5 * Math.sin(a), 0.64], [0.36 * Math.cos(a), 0.36 * Math.sin(a), 0.6]), () => 0.004)); }
       addStructure("eye", "ciliary", merge(...zon), { size: 0.02, opacity: 0.85, labelAt: [0.5, -0.45, 0.66] });
-      addStructure("eye", "choroid", ellipsoidSurface(3000, [0, 0, 0], [0.97, 0.97, 0.97], { keep: (p) => p[2] < 0.62 }), { size: 0.018, opacity: 0.45, labelAt: [-0.75, -0.55, -0.2] });
-      EYE.retina = addStructure("eye", "retina", ellipsoidSurface(3500, [0, 0, 0], [0.94, 0.94, 0.94], { keep: (p) => p[2] < 0.55 }), { size: 0.018, opacity: 0.55, labelAt: [-0.6, 0.65, -0.3] });
+      addStructure("eye", "choroid", ellipsoidSurface(3000, [0, 0, 0], [0.97, 0.97, 0.97], { axis: "z", keep: (p) => p[2] < 0.62 }), { size: 0.018, opacity: 0.45, labelAt: [-0.75, -0.55, -0.2] });
+      EYE.retina = addStructure("eye", "retina", ellipsoidSurface(3500, [0, 0, 0], [0.94, 0.94, 0.94], { axis: "z", keep: (p) => p[2] < 0.55 }), { size: 0.018, opacity: 0.55, labelAt: [-0.6, 0.65, -0.3] });
       const F = new V3(-0.2, 0, -0.98).normalize().multiplyScalar(0.93), D = new V3(0.28, 0.05, -0.96).normalize().multiplyScalar(0.93);
       EYE.fov = F.toArray();
       EYE.foveaS = addStructure("eye", "fovea", ellipsoidVolume(400, EYE.fov, [0.1, 0.1, 0.03]), { size: 0.024, opacity: 1 });
@@ -2425,8 +2215,7 @@
       EAR.auricle = addStructure("ear", "auricle", merge(ellipsoidSurface(1800, [-1.65, 0.25, 0], [0.05, 0.48, 0.3]), ellipsoidSurface(400, [-1.6, 0.12, 0], [0.06, 0.12, 0.1])), { size: 0.022, opacity: 0.7 });
       EAR.canalPath = crv([[-1.6, 0.1, 0.02], [-1.2, 0.13, 0.0], [-0.85, 0.06, 0.02], [-0.62, 0.06, 0]]);
       EAR.canal = addStructure("ear", "canal", tube(1100, EAR.canalPath, () => 0.09, { fill: 0.2 }), { size: 0.02, opacity: 0.6, labelAt: [-1.1, -0.1, 0.1] });
-      const tm = { P: [], S: [] };
-      for (let i = 0; i < 700; i++) { const r = Math.sqrt(rnd()) * 0.15, a = rnd() * Math.PI * 2; tm.P.push(-0.6 + 0.05 * (1 - r / 0.15), 0.06 + r * Math.sin(a), r * Math.cos(a)); tm.S.push(0.7 + 0.3 * rnd()); }
+      const tm = { G: [gridMesh(14, 40, (u, v) => { const a = v * Math.PI * 2, r = 0.15 * u; return [[-0.55 - 0.05 * u, 0.06 + r * Math.sin(a), r * Math.cos(a)], 1]; }, { poles: false })] };
       EAR.tm = addStructure("ear", "tm", tm, { size: 0.022, opacity: 0.95, labelAt: [-0.62, 0.28, 0.1] });
       EAR.chain = [[-0.55, 0.06, 0], [-0.5, 0.3, 0], [-0.42, 0.3, -0.01], [-0.36, 0.12, 0], [-0.2, 0.1, 0]];
       EAR.ossicles = addStructure("ear", "ossicles", merge(
@@ -2457,7 +2246,7 @@
        ================================================================ */
     const ENDO = {};
     {
-      decor("endo", merge(ellipsoidSurface(1200, [0, 1.25, 0], [0.15, 0.18, 0.17]), ellipsoidSurface(500, [0, 0.98, 0], [0.06, 0.08, 0.06]), ellipsoidSurface(3200, [0, 0.45, 0], [0.3, 0.5, 0.17]), ellipsoidSurface(1300, [0, -0.25, 0], [0.28, 0.2, 0.16])), 0x5b8cbf, 0.14);
+      decor("endo", humanBody(), 0xc99478, 0.16);
       decor("endo", both(ellipsoidSurface(400, [0.14, 0.18, -0.07], [0.05, 0.09, 0.04])), 0xff8a80, 0.18);
       decor("endo", tube(500, crv([[-0.05, 0.2, -0.02], [0.12, 0.24, -0.03], [0.26, 0.3, -0.05]]), () => 0.03), 0xfff176, 0.15);
       ENDO.hp = addStructure("endo", "hp", merge(ellipsoidVolume(320, [0, 1.22, 0.05], [0.04, 0.03, 0.04]), tube(80, line([0, 1.2, 0.06], [0, 1.14, 0.07]), () => 0.008), ellipsoidVolume(260, [0, 1.12, 0.07], [0.03, 0.022, 0.028])), { size: 0.024, opacity: 1, labelAt: [0, 1.32, 0.06] });
@@ -2583,7 +2372,7 @@
 
     /* ---------------- Animations: one per scene ---------------- */
 
-    const glow = (s, on, k = 1.6) => { s.mat.opacity = on ? 1 : s.baseOpacity; s.mat.size = s.size * (on ? k : 1); };
+    const glow = (s, on, k = 1.6) => { s.mat.emissiveIntensity = on ? Math.min(0.75, (k - 1) * 0.9) : 0; };
     // Scale a point cloud about a pivot in its parent's space
     const scaleAbout = (s, kx, ky, kz, pivot) => {
       s.points.scale.set(kx, ky, kz);
@@ -2642,14 +2431,14 @@
             N.pulse.visible = true;
             N.pulse.position.set(N.nodeXs[k], N.axonY(N.nodeXs[k]), 0);
             N.pulse.scale.setScalar(0.45 + 0.15 * Math.sin(t * 40));
-            N.nodes.mat.size = N.nodes.size * 1.5;
+            glow(N.nodes, true);
           } else if (t >= 1.0 && t < jStart && !noSpike) {
             N.pulse.visible = true;
             N.pulse.position.set(0.55, 0, 0);
             N.pulse.scale.setScalar(0.35 + 0.25 * Math.sin(t * 30));
           } else {
             N.pulse.visible = false;
-            N.nodes.mat.size = N.nodes.size;
+            glow(N.nodes, false);
           }
           const caK = clamp01((t - 4.3) / 0.7);
           N.ca.pts.material.opacity = t > 4.3 && t < 5.6 && reaches ? 1 - caK * 0.3 : 0;
@@ -2660,7 +2449,7 @@
           N.ca.geo.attributes.position.needsUpdate = true;
           const dock = releases ? clamp01((t - 4.8) / 0.4) : 0;
           const vp = N.vesicles.points.geometry.attributes.position;
-          N.vesicleHomes.forEach((h, i) => { vp.array[i * 3] = h[0] + (7.0 - h[0]) * dock * (i % 3 === 0 ? 1 : 0.3); });
+          N.vesicleHomes.forEach((h, i) => { const dx = (7.0 - h[0]) * dock * (i % 3 === 0 ? 1 : 0.3); for (let v = i * N.perVesicle; v < (i + 1) * N.perVesicle; v++) vp.array[v * 3] = N.vesicles.target[v * 3] + dx; });
           vp.needsUpdate = true;
           const cross = clamp01((t - 5.1) / 0.9);
           N.nt.pts.material.opacity = t > 5.1 && t < 6.4 && releases ? 1 : 0;
@@ -2674,7 +2463,7 @@
         end() {
           const N = NEURON;
           const vp = N.vesicles.points.geometry.attributes.position;
-          N.vesicleHomes.forEach((h, i) => (vp.array[i * 3] = h[0]));
+          vp.array.set(N.vesicles.target);
           vp.needsUpdate = true;
           [N.dendrites, N.soma, N.hillock, N.terminal, N.cleft].forEach((s) => glow(s, false));
           N.pulse.visible = false;
@@ -3172,14 +2961,14 @@
         if (!inScene(s)) { s.label.visible = false; continue; }
         const isShell = (sc.shell || []).includes(s.meta.group);
         // Inner parts overlap a lot; a lighter touch keeps additive glow from washing out to white
-        let op = s.baseOpacity * (isShell ? xray : sc.shell ? 0.7 : 1);
+        let op = s.baseOpacity * (isShell ? xray : 1);
         if (quiz.active) op = s === quiz.answer ? 1 : op * 0.12;
-        else if (selected) op = s === selected ? Math.max(0.95, op) : op * 0.2;
-        // Switched-off structures turn red and dim
+        else if (selected) op = s === selected ? Math.max(0.97, op) : op * (isShell || !sc.shell ? 0.25 : 0.6);
+        // Switched-off structures look dead: dark, dusky and dull
         const off = lesioned.has(s.id);
-        s.mat.color.set(off ? 0xff3355 : 0xffffff);
-        s.mat.opacity = off ? op * 0.6 : op;
-        s.mat.size = s.size * (selected === s || quiz.answer === s ? 1.45 : 1);
+        s.mat.color.copy(off ? new THREE.Color(0x3d2030) : paint(s));
+        setOpacity(s.mat, op);
+        s.mat.emissiveIntensity = selected === s || quiz.answer === s ? 0.28 : 0;
         s.points.visible = s.visible;
         s.label.visible = labelsOn && s.visible && s.centroidWorld.x <= cutX + 0.05;
       }
@@ -3189,6 +2978,7 @@
     $("xray").addEventListener("input", (e) => { xray = e.target.value / 100; refresh(); });
     $("cut").addEventListener("input", refresh);
     $("labelsBtn").addEventListener("click", () => { labelsOn = !labelsOn; $("labelsBtn").classList.toggle("hot", labelsOn); refresh(); });
+    $("colourBtn").addEventListener("click", () => { colourKey = !colourKey; $("colourBtn").classList.toggle("hot", colourKey); refresh(); });
     $("listToggle").addEventListener("click", () => document.body.classList.toggle("listOpen"));
 
     /* ---------------- Picking ---------------- */
@@ -3205,9 +2995,7 @@
       const hits = ray.intersectObjects(pool.map((s) => s.points), false)
         .filter((h) => sc.parent || h.point.x <= clipPlane.constant);
       if (!hits.length) return null;
-      // Prefer the most opaque structure near the front, so x-rayed walls let inner parts be picked
-      hits.sort((a, b) => (a.distance - b.distance) - 0.6 * (a.object.material.opacity - b.object.material.opacity));
-      return structures.find((s) => s.points === hits[0].object);
+      return structures.find((s) => s.points === (hits.find((h) => h.object.material.opacity > 0.45) || hits[0]).object);
     }
 
     let downAt = null, hoverT = 0;
@@ -3255,7 +3043,7 @@
     /* ---------------- Scene switching ---------------- */
 
     const clock = new THREE.Clock();
-    let introT0 = 0;
+    let introT0 = 0, introDone = false;
     const INTRO = 2.4;
 
     function setMode(key) {
@@ -3266,18 +3054,20 @@
       const sc = cur();
       for (const s2 of Object.values(SCENES)) s2.group.visible = s2 === sc;
       // Replay the swirl-in intro for this scene
-      for (const s of structures.filter(inScene)) s.points.geometry.attributes.position.array.set(s.start);
+      sc.group.scale.setScalar(0.9);
       introT0 = clock.elapsedTime;
+      introDone = false;
       introSpin = !sc.parent;
 
-      xray = 0.85; $("xray").value = 85; $("cut").value = 0;
-      $("cmd").textContent = `> ${sc.cmd}`;
-      $("status").textContent = `> ${sc.status}...`;
+      xray = sc.xr ?? 1; $("xray").value = xray * 100; $("cut").value = 0;
+      $("cmd").textContent = sc.title || sc.name[0].toUpperCase() + sc.name.slice(1);
+      $("status").textContent = sc.status;
       $("xrayWrap").classList.toggle("hidden", !sc.shell);
       $("xrayLbl").textContent = sc.xrayLabel || "";
       $("cutWrap").classList.toggle("hidden", !!sc.parent);
       $("cutLbl").textContent = sc.cutLabel || "";
-      $("quizBtn").classList.toggle("hidden", !!sc.parent);
+      $("quizBtn").classList.toggle("hidden", !!sc.parent || !!sc.sim);
+      document.body.classList.toggle("simMode", !!sc.sim);
       $("microBtn").classList.toggle("hidden", !sc.micro);
       if (sc.micro) $("microBtn").textContent = SCENES[sc.micro].enterLabel;
       $("backBtn").classList.toggle("hidden", !sc.parent);
@@ -3374,7 +3164,6 @@
        ================================================================ */
 
     const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : 1 - Math.pow(1 - t, 3));
-    let introDone = false;
 
     function tick() {
       const dt = Math.min(0.05, clock.getDelta());
@@ -3383,32 +3172,8 @@
 
       // Swirl-in intro for the current scene
       const it = t - introT0;
-      if (it < INTRO + 0.15) {
-        introDone = false;
-        for (const s of structures) {
-          if (!inScene(s)) continue;
-          const arr = s.points.geometry.attributes.position.array;
-          const n = arr.length / 3;
-          for (let i = 0; i < n; i++) {
-            const e = ease((it - (i % 97) / 97 * 0.7) / (INTRO - 0.7));
-            const spin = (1 - e) * 2.5;
-            const cs = Math.cos(spin), sn = Math.sin(spin);
-            const x = lerp(s.start[i * 3], s.target[i * 3], e);
-            const z = lerp(s.start[i * 3 + 2], s.target[i * 3 + 2], e);
-            arr[i * 3] = x * cs - z * sn;
-            arr[i * 3 + 1] = lerp(s.start[i * 3 + 1], s.target[i * 3 + 1], e);
-            arr[i * 3 + 2] = x * sn + z * cs;
-          }
-          s.points.geometry.attributes.position.needsUpdate = true;
-        }
-      } else if (!introDone) {
-        introDone = true;
-        for (const s of structures.filter(inScene)) {
-          s.points.geometry.attributes.position.array.set(s.target);
-          s.points.geometry.attributes.position.needsUpdate = true;
-        }
-        $("status").textContent = `> ${sc.status}... done · tap anything`;
-      }
+      if (it < 1) sc.group.scale.setScalar(0.9 + 0.1 * ease(it));
+      else if (!introDone) { introDone = true; sc.group.scale.setScalar(1); }
 
       if (fly) {
         const k = ease((performance.now() - fly.t0) / fly.dur);
@@ -3447,10 +3212,10 @@
         breathe(0.35 * Math.sin((t * Math.PI) / 2.5) ** 2); // slow idle breathing
       }
 
-      if (quiz.active && quiz.answer) quiz.answer.mat.size = quiz.answer.size * (1.4 + 0.25 * Math.sin(t * 5));
+      if (quiz.active && quiz.answer) quiz.answer.mat.emissiveIntensity = 0.35 + 0.25 * Math.sin(t * 5);
 
       controls.update();
-      composer.render();
+      renderer.render(scene, camera);
       labelRenderer.render(scene, camera);
       requestAnimationFrame(tick);
     }
@@ -3465,7 +3230,6 @@
       camera.aspect = innerWidth / innerHeight;
       camera.updateProjectionMatrix();
       renderer.setSize(innerWidth, innerHeight);
-      composer.setSize(innerWidth, innerHeight);
       labelRenderer.setSize(innerWidth, innerHeight);
     });
   </script>
