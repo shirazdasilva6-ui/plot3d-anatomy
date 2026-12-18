@@ -1,0 +1,2329 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#000000" />
+  <title>plot3d(anatomy) · interactive 3D anatomy for medical students</title>
+  <meta name="description" content="Interactive 3D brain, heart, lungs and kidney for medical students: tap any structure for function, blood supply and clinical correlations; zoom into a neuron and a nephron; animated action potential, ECG, breathing and filtrate." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --green: #00ff41;
+      --ink: #e8f1ff;
+      --muted: #9fb2cc;
+      --panel: rgba(6, 10, 20, 0.84);
+      --line: rgba(0, 255, 65, 0.24);
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; height: 100%; overflow: hidden;
+      background: radial-gradient(ellipse at 50% 40%, #0a1834 0%, #040817 55%, #000 90%);
+      color: var(--ink); font-family: Inter, system-ui, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+    canvas { display: block; touch-action: none; }
+    button, input { font: inherit; color: inherit; }
+    .mono { font-family: "JetBrains Mono", ui-monospace, monospace; }
+    .glow { text-shadow: 0 0 6px rgba(0, 255, 65, 0.55), 0 0 16px rgba(0, 255, 65, 0.2); }
+
+    .term { position: fixed; top: 14px; left: 16px; z-index: 5; font-size: 12px; line-height: 1.6; color: var(--green); pointer-events: none; max-width: 46vw; }
+    .term .dim { opacity: 0.7; }
+
+    .panel {
+      position: fixed; z-index: 6; background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+      backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    }
+
+    /* Body-system switcher */
+    #systems { top: 12px; right: 16px; display: flex; align-items: center; gap: 4px; padding: 5px; }
+    #systems .ttl { font: 700 10px "JetBrains Mono", monospace; letter-spacing: 0.16em; color: var(--green); opacity: 0.8; padding: 0 8px 0 6px; }
+    .sys { padding: 7px 12px; border-radius: 999px; border: 1px solid transparent; background: none; font: 600 13px Inter, sans-serif; cursor: pointer; white-space: nowrap; }
+    .sys:hover { background: rgba(255, 255, 255, 0.07); }
+    .sys.on { background: rgba(0, 255, 65, 0.14); border-color: rgba(0, 255, 65, 0.5); color: var(--green); }
+
+    /* Structures list */
+    #list { top: 84px; left: 16px; width: 256px; max-height: calc(100dvh - 190px); overflow: auto; padding: 10px 10px 12px; }
+    #list h3 { margin: 10px 6px 6px; font: 700 10px "JetBrains Mono", monospace; letter-spacing: 0.18em; color: var(--green); opacity: 0.85; display: flex; align-items: center; gap: 8px; }
+    #list h3 input { accent-color: #00ff41; margin: 0; }
+    #list .item {
+      display: flex; align-items: center; gap: 9px; width: 100%; padding: 6px 8px; border: 0; border-radius: 8px;
+      background: none; text-align: left; font-size: 13.5px; cursor: pointer;
+    }
+    #list .item:hover, #list .item.on { background: rgba(255, 255, 255, 0.08); }
+    #list .sw { width: 10px; height: 10px; border-radius: 50%; flex: none; box-shadow: 0 0 8px currentColor; }
+
+    /* Info card */
+    #info { top: 84px; right: 16px; width: 340px; max-height: calc(100dvh - 190px); overflow: auto; padding: 16px 18px; display: none; }
+    body.hasAnim #info { max-height: calc(100dvh - 84px - 330px); }
+    #info.show { display: block; }
+    #info .tag { font: 700 10px "JetBrains Mono", monospace; letter-spacing: 0.18em; opacity: 0.85; }
+    #info h2 { margin: 6px 0 4px; font-size: 21px; }
+    #info .latin { margin: 0 0 10px; color: var(--muted); font-size: 12px; font-style: italic; }
+    #info h4 { margin: 14px 0 4px; font: 700 10px "JetBrains Mono", monospace; letter-spacing: 0.16em; color: var(--green); }
+    #info p, #info li { font-size: 14px; line-height: 1.55; color: #dbe6f6; margin: 0; }
+    #info ul { margin: 0; padding-left: 18px; }
+    #info .pearl { margin-top: 14px; padding: 10px 12px; border-radius: 10px; background: rgba(0, 255, 65, 0.07); border: 1px solid rgba(0, 255, 65, 0.22); }
+    #info .close { position: absolute; top: 10px; right: 12px; border: 0; background: none; font-size: 18px; color: var(--muted); cursor: pointer; }
+
+    /* Toolbar */
+    #tools {
+      bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
+      gap: 10px 14px; padding: 10px 14px; max-width: calc(100vw - 32px);
+    }
+    #tools label { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+    #tools input[type="range"] { width: 110px; accent-color: #00ff41; }
+    .btn {
+      padding: 8px 14px; border-radius: 999px; border: 1px solid rgba(0, 255, 65, 0.4); background: rgba(0, 0, 0, 0.45);
+      color: var(--green); font: 12px "JetBrains Mono", monospace; cursor: pointer; white-space: nowrap;
+    }
+    .btn:hover { border-color: var(--green); box-shadow: 0 0 14px rgba(0, 255, 65, 0.25); }
+    .btn.hot { background: rgba(0, 255, 65, 0.12); }
+    .hidden { display: none !important; }
+
+    /* Hover tooltip and labels */
+    #tip {
+      position: fixed; z-index: 7; pointer-events: none; padding: 4px 9px; border-radius: 8px; font-size: 12px;
+      background: rgba(0, 0, 0, 0.78); border: 1px solid rgba(255, 255, 255, 0.15); display: none; white-space: nowrap;
+    }
+    .lbl {
+      font: 600 12px Inter, sans-serif; color: #fff; padding: 2px 7px; border-radius: 6px; white-space: nowrap;
+      background: rgba(0, 0, 0, 0.6); border-left: 2px solid currentColor; pointer-events: none;
+      text-shadow: 0 1px 2px #000;
+    }
+    .axis { font: 10px "JetBrains Mono", monospace; color: var(--green); opacity: 0.8; letter-spacing: 0.12em; pointer-events: none; }
+
+    /* Quiz */
+    #quiz { top: 84px; right: 16px; width: 340px; padding: 16px 18px; display: none; }
+    #quiz.show { display: block; }
+    #quiz h2 { margin: 2px 0 12px; font-size: 18px; }
+    #quiz .opts { display: grid; gap: 8px; }
+    #quiz .opt { padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.15); background: rgba(255, 255, 255, 0.04); text-align: left; cursor: pointer; font-size: 14px; }
+    #quiz .opt:hover { border-color: rgba(0, 255, 65, 0.5); }
+    #quiz .opt.right { border-color: #00ff41; background: rgba(0, 255, 65, 0.15); }
+    #quiz .opt.wrong { border-color: #ff4d6d; background: rgba(255, 77, 109, 0.15); }
+    #quiz .score { font: 12px "JetBrains Mono", monospace; color: var(--green); }
+    #quiz .row { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; }
+
+    /* Animation chart */
+    #chart { bottom: 96px; right: 16px; width: 340px; padding: 14px 16px; }
+    #chartTitle { font: 700 10px "JetBrains Mono", monospace; letter-spacing: 0.18em; color: var(--green); }
+    #chartCanvas { width: 100%; height: 150px; display: block; margin-top: 6px; }
+    #chartStep { margin: 10px 0 0; font-size: 13px; line-height: 1.5; min-height: 3em; color: #dbe6f6; }
+
+    #listToggle { display: none; position: fixed; z-index: 7; left: 16px; }
+
+    @media (max-width: 860px) {
+      .term { font-size: 10px; max-width: none; right: 16px; }
+      #systems { top: 52px; left: 16px; right: 16px; overflow-x: auto; justify-content: flex-start; }
+      #systems .ttl { display: none; }
+      #listToggle { display: block; top: 106px; }
+      #list { display: none; top: 146px; width: calc(100vw - 32px); max-height: 40dvh; }
+      body.listOpen #list { display: block; }
+      #info, #quiz { top: auto; bottom: 150px; left: 16px; right: 16px; width: auto; max-height: 42dvh; overflow: auto; }
+      /* On phones the chart only appears while an animation plays, so it doesn't hide the model */
+      #chart { bottom: 150px; left: 16px; right: 16px; width: auto; padding: 10px 12px; }
+      #chartCanvas { height: 96px; }
+      body:not(.animRunning) #chart, body.infoOpen #chart { display: none; }
+      body.hasAnim #info { max-height: 42dvh; }
+      #tools { bottom: 10px; gap: 8px 10px; }
+      #tools input[type="range"] { width: 80px; }
+    }
+    .fallback { position: fixed; inset: 0; display: none; place-items: center; text-align: center; padding: 16px; }
+  </style>
+</head>
+<body>
+  <div class="term glow mono">
+    <div id="cmd">&gt; plot3d(brain, resolution=neuron)</div>
+    <div class="dim" id="status">&gt; loading...</div>
+  </div>
+
+  <nav class="panel" id="systems" aria-label="Body systems">
+    <span class="ttl">BODY SYSTEMS</span>
+    <button class="sys" data-scene="brain">🧠 Brain</button>
+    <button class="sys" data-scene="heart">🫀 Heart</button>
+    <button class="sys" data-scene="lungs">🫁 Lungs</button>
+    <button class="sys" data-scene="kidney">🫘 Kidney</button>
+  </nav>
+
+  <button class="btn" id="listToggle">☰ structures</button>
+  <nav class="panel" id="list" aria-label="Structures"></nav>
+
+  <aside class="panel" id="info" aria-live="polite">
+    <button class="close" id="infoClose" aria-label="Close">×</button>
+    <div class="tag mono" id="iTag"></div>
+    <h2 id="iName"></h2>
+    <p class="latin" id="iLatin"></p>
+    <h4>FUNCTION</h4><ul id="iFunc"></ul>
+    <h4 id="iBloodH">BLOOD SUPPLY</h4><p id="iBlood"></p>
+    <h4>CLINICAL CORRELATION</h4><ul id="iClin"></ul>
+    <div class="pearl"><h4 style="margin-top:0">EXAM PEARL</h4><p id="iPearl"></p></div>
+  </aside>
+
+  <aside class="panel" id="quiz" aria-live="polite">
+    <div class="row" style="margin-top:0"><span class="mono glow" style="font-size:10px;letter-spacing:.18em;color:var(--green)">QUIZ · WHAT IS GLOWING?</span><span class="score" id="qScore">0 / 0</span></div>
+    <h2>Which structure is highlighted?</h2>
+    <div class="opts" id="qOpts"></div>
+    <div class="row"><button class="btn" id="qStop">✕ end quiz</button><button class="btn hot" id="qNext">next ›</button></div>
+  </aside>
+
+  <aside class="panel hidden" id="chart" aria-live="polite">
+    <div id="chartTitle"></div>
+    <canvas id="chartCanvas" width="600" height="280"></canvas>
+    <p id="chartStep"></p>
+  </aside>
+
+  <div class="panel" id="tools">
+    <label id="xrayWrap"><span id="xrayLbl">x-ray</span> <input type="range" id="xray" min="0" max="100" value="85" /></label>
+    <label id="cutWrap"><span id="cutLbl">cut</span> <input type="range" id="cut" min="0" max="100" value="0" /></label>
+    <button class="btn" id="labelsBtn">🏷 labels</button>
+    <button class="btn" id="quizBtn">🎯 quiz me</button>
+    <button class="btn hot" id="animBtn"></button>
+    <button class="btn hot" id="microBtn"></button>
+    <button class="btn" id="backBtn"></button>
+    <button class="btn" id="resetBtn">⟲ reset view</button>
+  </div>
+
+  <div id="tip"></div>
+  <div class="fallback" id="fallback"><p>Your browser couldn't start 3D graphics (WebGL).<br />Try another browser or device.</p></div>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+  <script type="module">
+    import * as THREE from "three";
+    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+    import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
+    import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+    import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+    import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+    import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+
+    /* ================================================================
+       Teaching content. Coordinates: +x = patient's LEFT, +y = superior,
+       +z = anterior. Models are stylised teaching aids, not to scale.
+       ================================================================ */
+
+    const INFO = {
+      /* ---------------- Brain ---------------- */
+      frontal: {
+        name: "Frontal lobe", latin: "Lobus frontalis", group: "lobes", color: "#5b95ff",
+        func: ["Executive function: planning, judgement, working memory", "Personality, social behaviour and impulse control", "Voluntary movement (precentral gyrus) and frontal eye fields", "Expressive language (Broca's area, dominant side)"],
+        blood: "Anterior cerebral artery (medial surface) and middle cerebral artery (lateral surface).",
+        clin: ["Disinhibition, apathy and personality change after injury", "Contralateral weakness if the motor strip is involved", "Frontal release signs (grasp reflex) in dementia"],
+        pearl: "Phineas Gage (1848): an iron rod through the frontal lobe left him alive but with a dramatically changed personality.",
+      },
+      motor: {
+        name: "Primary motor cortex", latin: "Gyrus precentralis · Brodmann area 4", group: "areas", color: "#ff3b6b",
+        func: ["Executes voluntary movement of the contralateral body", "Organised as the motor homunculus: leg medially, face and hand laterally", "Origin of much of the corticospinal tract"],
+        blood: "Middle cerebral artery (face and arm, lateral) and anterior cerebral artery (leg, medial).",
+        clin: ["Contralateral upper motor neuron weakness: spasticity, hyperreflexia, upgoing plantar", "MCA stroke: face and arm worse than leg", "ACA stroke: leg worse than arm"],
+        pearl: "Face/arm > leg points to the MCA; leg > arm points to the ACA. A classic exam discriminator.",
+      },
+      somato: {
+        name: "Primary somatosensory cortex", latin: "Gyrus postcentralis · Brodmann areas 3, 1, 2", group: "areas", color: "#b77bff",
+        func: ["Contralateral touch, vibration, proprioception and localisation of pain and temperature", "Sensory homunculus mirrors the motor map", "Receives input from the thalamus (VPL for body, VPM for face)"],
+        blood: "Middle cerebral artery (face and arm) and anterior cerebral artery (leg).",
+        clin: ["Contralateral loss of fine sensation and two-point discrimination", "Cortical sensory signs: astereognosis, agraphaesthesia"],
+        pearl: "The central sulcus separates motor (in front) from sensory (behind): 'pre' moves, 'post' feels.",
+      },
+      broca: {
+        name: "Broca's area", latin: "Gyrus frontalis inferior · Brodmann areas 44, 45", group: "areas", color: "#00e5ff",
+        func: ["Speech production and grammar", "Found in the dominant hemisphere (left in ~95% of right-handers)"],
+        blood: "Superior division of the middle cerebral artery.",
+        clin: ["Broca (expressive) aphasia: non-fluent, effortful speech", "Comprehension relatively preserved, repetition impaired", "Patient is often aware and frustrated; often with right arm/face weakness"],
+        pearl: "Broca = Broken speech; Wernicke = Wordy but makes no sense.",
+      },
+      wernicke: {
+        name: "Wernicke's area", latin: "Gyrus temporalis superior (posterior) · Brodmann area 22", group: "areas", color: "#ff4fd8",
+        func: ["Comprehension of spoken and written language", "Dominant hemisphere"],
+        blood: "Inferior division of the middle cerebral artery.",
+        clin: ["Wernicke (receptive) aphasia: fluent but meaningless speech, neologisms", "Poor comprehension and poor repetition", "Patient often unaware of the deficit"],
+        pearl: "Damage to the arcuate fasciculus (linking Wernicke to Broca) gives conduction aphasia: repetition is selectively impaired.",
+      },
+      parietal: {
+        name: "Parietal lobe", latin: "Lobus parietalis", group: "lobes", color: "#ffd24f",
+        func: ["Integrates sensation into a spatial map of body and world", "Spatial attention and visuospatial processing", "Praxis (planned movement), reading, calculation"],
+        blood: "Middle cerebral artery (lateral) and anterior cerebral artery (medial).",
+        clin: ["Non-dominant lesion: hemispatial neglect of the opposite side", "Dominant lesion: Gerstmann syndrome (agraphia, acalculia, finger agnosia, left-right confusion)", "Contralateral inferior quadrantanopia (optic radiation)"],
+        pearl: "Neglect is usually left-sided, after right parietal damage: patients may shave only half the face.",
+      },
+      temporal: {
+        name: "Temporal lobe", latin: "Lobus temporalis", group: "lobes", color: "#3ddc84",
+        func: ["Primary auditory cortex (Heschl's gyrus, Brodmann 41/42)", "Language comprehension (Wernicke's area, dominant side)", "Memory and emotion via the medial structures (hippocampus, amygdala)", "Object and face recognition (inferior temporal / fusiform)"],
+        blood: "Middle cerebral artery (lateral) and posterior cerebral artery (inferior and medial).",
+        clin: ["Temporal lobe epilepsy: déjà vu, epigastric aura, automatisms", "Contralateral superior quadrantanopia from Meyer's loop: 'pie in the sky'", "Prosopagnosia with fusiform gyrus damage"],
+        pearl: "Herpes simplex encephalitis has a predilection for the temporal lobes.",
+      },
+      occipital: {
+        name: "Occipital lobe", latin: "Lobus occipitalis", group: "lobes", color: "#ff7a45",
+        func: ["Primary visual cortex (V1, Brodmann 17) along the calcarine sulcus", "Visual association areas (V2+) for colour, motion and form"],
+        blood: "Posterior cerebral artery (with MCA collateral supply to the occipital pole).",
+        clin: ["Contralateral homonymous hemianopia with macular sparing (PCA stroke)", "Bilateral damage: cortical blindness; Anton syndrome (denial of blindness)"],
+        pearl: "Macular sparing happens because the occipital pole gets a dual blood supply from the PCA and MCA.",
+      },
+      insula: {
+        name: "Insula", latin: "Lobus insularis", group: "lobes", color: "#9be15d",
+        func: ["Interoception: awareness of the body's internal state", "Primary gustatory (taste) cortex", "Visceral and autonomic integration, emotion, disgust"],
+        blood: "Middle cerebral artery (M2 branches in the lateral sulcus).",
+        clin: ["Early loss of grey-white differentiation (the 'insular ribbon sign') is an early CT sign of MCA stroke"],
+        pearl: "The insula hides deep inside the lateral (Sylvian) fissure, covered by the opercula.",
+      },
+      cc: {
+        name: "Corpus callosum", latin: "Corpus callosum", group: "deep", color: "#b9c8ff",
+        func: ["Largest commissure: about 200 million axons linking the two hemispheres", "Parts: rostrum, genu, body, splenium"],
+        blood: "Anterior cerebral artery (pericallosal branches); splenium partly from the posterior cerebral artery.",
+        clin: ["Callosotomy for refractory epilepsy produces 'split-brain' disconnection signs", "Multiple sclerosis plaques at the callososeptal interface ('Dawson's fingers')", "Agenesis may be found incidentally"],
+        pearl: "The splenium carries visual information between hemispheres: lesions can cause alexia without agraphia.",
+      },
+      lv: {
+        name: "Lateral ventricles", latin: "Ventriculi laterales", group: "ventricles", color: "#3fa9ff",
+        func: ["C-shaped CSF cavities: frontal horn, body, atrium, occipital and temporal horns", "Choroid plexus produces most of the ~500 mL of CSF made each day (about 150 mL circulates at a time)"],
+        blood: "Choroid plexus: anterior and posterior choroidal arteries.",
+        clin: ["Hydrocephalus: ventricles enlarge when CSF flow or absorption fails", "Huntington disease: the caudate atrophies, giving 'boxcar' frontal horns"],
+        pearl: "CSF flow: lateral → foramen of Monro → 3rd ventricle → cerebral aqueduct → 4th ventricle → Luschka (lateral) & Magendie (median) → subarachnoid space → arachnoid granulations.",
+      },
+      v3: {
+        name: "Third ventricle", latin: "Ventriculus tertius", group: "ventricles", color: "#62b8ff",
+        func: ["Midline CSF cavity between the two thalami", "Connects to the lateral ventricles (foramina of Monro) and the 4th ventricle (cerebral aqueduct)"],
+        blood: "Choroid plexus of the roof: medial posterior choroidal arteries.",
+        clin: ["A colloid cyst at the foramen of Monro can cause sudden obstructive hydrocephalus"],
+        pearl: "The hypothalamus forms its floor and lateral walls below the thalami.",
+      },
+      v4: {
+        name: "Cerebral aqueduct & 4th ventricle", latin: "Aqueductus mesencephali · Ventriculus quartus", group: "ventricles", color: "#8fd0ff",
+        func: ["The aqueduct runs through the midbrain to the 4th ventricle", "The 4th ventricle lies behind the pons/medulla, in front of the cerebellum, and drains into the subarachnoid space"],
+        blood: "Choroid plexus: branches of the posterior inferior cerebellar artery (PICA).",
+        clin: ["Aqueductal stenosis: a common cause of congenital hydrocephalus", "Paediatric tumours here (medulloblastoma, ependymoma) obstruct CSF", "Dandy–Walker malformation: cystic 4th ventricle, vermis hypoplasia"],
+        pearl: "Remember the exits: Luschka = Lateral, Magendie = Medial.",
+      },
+      thalamus: {
+        name: "Thalamus", latin: "Thalamus", group: "deep", color: "#ff6f61",
+        func: ["Relay and gate for almost all sensory input to the cortex (smell is the exception)", "VPL: body sensation · VPM: face · LGN: vision · MGN: hearing · VL: motor loops", "Regulates arousal, attention and sleep"],
+        blood: "Posterior cerebral artery (thalamoperforators, thalamogeniculate) and posterior communicating artery.",
+        clin: ["Lacunar stroke: pure contralateral sensory loss", "Dejerine–Roussy syndrome: severe contralateral pain after a thalamic stroke"],
+        pearl: "LGN = Light (vision), MGN = Music (hearing).",
+      },
+      hypothalamus: {
+        name: "Hypothalamus", latin: "Hypothalamus", group: "deep", color: "#ffa94d",
+        func: ["Homeostasis: temperature, hunger, satiety, thirst", "Circadian rhythm (suprachiasmatic nucleus)", "Autonomic control and endocrine control via the pituitary", "Supraoptic & paraventricular nuclei make ADH and oxytocin"],
+        blood: "Small perforating branches from the circle of Willis.",
+        clin: ["Central diabetes insipidus (ADH deficiency)", "Lateral nucleus lesion → anorexia; ventromedial lesion → hyperphagia and obesity", "Craniopharyngioma can compress it"],
+        pearl: "Lateral nucleus makes you hungry: 'if you zap your lateral, you shrink laterally'.",
+      },
+      pituitary: {
+        name: "Pituitary gland", latin: "Hypophysis", group: "deep", color: "#ff8fab",
+        func: ["Anterior lobe: GH, prolactin, ACTH, TSH, FSH, LH", "Posterior lobe: releases ADH and oxytocin made in the hypothalamus", "Sits in the sella turcica of the sphenoid bone"],
+        blood: "Superior and inferior hypophyseal arteries (internal carotid); hypophyseal portal system to the anterior lobe.",
+        clin: ["A pituitary macroadenoma compresses the optic chiasm → bitemporal hemianopia", "Prolactinoma is the most common functioning adenoma", "Sheehan syndrome: postpartum infarction after haemorrhage"],
+        pearl: "FLAT PiG: FSH, LH, ACTH, TSH, Prolactin, GH from the anterior pituitary.",
+      },
+      pineal: {
+        name: "Pineal gland", latin: "Glandula pinealis", group: "deep", color: "#fff07a",
+        func: ["Secretes melatonin to regulate circadian rhythm and sleep"],
+        blood: "Medial posterior choroidal arteries (from the posterior cerebral artery).",
+        clin: ["Pineal tumours compress the dorsal midbrain → Parinaud syndrome (upward gaze palsy)", "Often calcified in adults: a useful midline landmark on CT"],
+        pearl: "Parinaud: can't look up, pupils react to near but not light.",
+      },
+      chiasm: {
+        name: "Optic nerves & chiasm", latin: "Nervus opticus · Chiasma opticum", group: "deep", color: "#fff0b3",
+        func: ["Carries visual input from the retina", "At the chiasm, nasal retinal fibres (temporal visual fields) cross over"],
+        blood: "Branches of the internal carotid, anterior cerebral and anterior communicating arteries; ophthalmic artery for the nerve.",
+        clin: ["Optic nerve lesion: monocular blindness", "Chiasm lesion (e.g. pituitary adenoma): bitemporal hemianopia", "Optic tract lesion: contralateral homonymous hemianopia"],
+        pearl: "Map the lesion by the field defect: before chiasm = one eye, at chiasm = both temporal fields, after chiasm = homonymous.",
+      },
+      caudate: {
+        name: "Caudate nucleus", latin: "Nucleus caudatus", group: "deep", color: "#8bc34a",
+        func: ["Part of the striatum (with the putamen) in the basal ganglia", "Motor control, learning, motivation and cognitive loops", "C-shaped: head, body and tail following the lateral ventricle"],
+        blood: "Lenticulostriate arteries (MCA) and the recurrent artery of Heubner (ACA) to the head.",
+        clin: ["Huntington disease: caudate atrophy, chorea, dementia (CAG repeat, chromosome 4)"],
+        pearl: "On imaging, caudate atrophy flattens the frontal horns into a 'boxcar' shape.",
+      },
+      putamen: {
+        name: "Putamen", latin: "Putamen", group: "deep", color: "#26c6da",
+        func: ["Striatum: receives cortical input and dopamine from the substantia nigra", "Mainly motor loops of the basal ganglia"],
+        blood: "Lenticulostriate arteries from the middle cerebral artery.",
+        clin: ["Most common site of hypertensive intracerebral haemorrhage", "Dopamine loss to the striatum underlies Parkinson disease"],
+        pearl: "Putamen + globus pallidus = lentiform nucleus; caudate + putamen = striatum.",
+      },
+      gp: {
+        name: "Globus pallidus", latin: "Globus pallidus", group: "deep", color: "#a18aff",
+        func: ["Main output of the basal ganglia (internal segment, GPi) to the thalamus", "Key node in the direct (go) and indirect (no-go) pathways"],
+        blood: "Lenticulostriate arteries and the anterior choroidal artery.",
+        clin: ["Deep brain stimulation target (GPi) in Parkinson disease and dystonia", "Bilateral necrosis after carbon monoxide poisoning"],
+        pearl: "Direct pathway inhibits the GPi → releases the thalamus → more movement.",
+      },
+      hippocampus: {
+        name: "Hippocampus", latin: "Hippocampus", group: "deep", color: "#ffb74d",
+        func: ["Consolidation of new declarative memories", "Spatial memory and navigation (place cells)", "Part of the limbic system and Papez circuit"],
+        blood: "Posterior cerebral artery (hippocampal branches) and the anterior choroidal artery.",
+        clin: ["Bilateral damage → anterograde amnesia (patient H.M.)", "Early atrophy in Alzheimer disease", "CA1 neurons are very sensitive to hypoxia", "Mesial temporal sclerosis: common cause of refractory epilepsy"],
+        pearl: "Its name means 'seahorse', from its curled shape in the floor of the temporal horn.",
+      },
+      amygdala: {
+        name: "Amygdala", latin: "Corpus amygdaloideum", group: "deep", color: "#ef5350",
+        func: ["Processes emotion, especially fear and threat detection", "Adds emotional weight to memories"],
+        blood: "Anterior choroidal artery.",
+        clin: ["Bilateral lesions: Klüver–Bucy syndrome (hyperorality, hypersexuality, docility)", "Involved in anxiety and PTSD"],
+        pearl: "The amygdala sits just in front of the hippocampus, at the tip of the temporal horn.",
+      },
+      midbrain: {
+        name: "Midbrain", latin: "Mesencephalon", group: "hind", color: "#8f8fff",
+        func: ["Nuclei of cranial nerves III and IV", "Substantia nigra (dopamine) and red nucleus (motor)", "Superior colliculi (visual reflexes) and inferior colliculi (auditory)", "Cerebral aqueduct runs through it"],
+        blood: "Posterior cerebral artery and the top of the basilar artery.",
+        clin: ["Weber syndrome: CN III palsy + contralateral hemiparesis", "Parkinson disease: loss of pigmented neurons in the substantia nigra"],
+        pearl: "Cranial nerves by level: 2 above the pons (III, IV in midbrain), 4 in the pons (V–VIII), 4 in the medulla (IX–XII).",
+      },
+      pons: {
+        name: "Pons", latin: "Pons", group: "hind", color: "#5fd3c8",
+        func: ["Nuclei of cranial nerves V, VI, VII and VIII", "Pontine nuclei relay the cortex to the cerebellum", "Respiratory centres (pneumotaxic, apneustic)"],
+        blood: "Basilar artery: paramedian, short and long circumferential branches; AICA.",
+        clin: ["Locked-in syndrome: ventral pontine infarct, only vertical eye movements and blinking preserved", "Central pontine myelinolysis after too-rapid correction of hyponatraemia"],
+        pearl: "'From low to high your Na⁺ goes, pontine myelin blows.'",
+      },
+      medulla: {
+        name: "Medulla oblongata", latin: "Medulla oblongata", group: "hind", color: "#c08bff",
+        func: ["Nuclei of cranial nerves IX, X, XI and XII", "Cardiovascular and respiratory control centres", "Pyramids: corticospinal fibres decussate here", "Olives relay to the cerebellum"],
+        blood: "Vertebral arteries, posterior inferior cerebellar artery (PICA), anterior spinal artery.",
+        clin: ["Lateral medullary (Wallenberg) syndrome from PICA/vertebral occlusion: ipsilateral facial and contralateral body pain/temp loss, dysphagia, hoarseness, Horner syndrome, ataxia, vertigo", "Medial medullary syndrome: contralateral hemiparesis + ipsilateral tongue deviation"],
+        pearl: "Wallenberg: 'Don't PICA horse (hoarseness) that can't eat (dysphagia).'",
+      },
+      cerebellum: {
+        name: "Cerebellum", latin: "Cerebellum", group: "hind", color: "#ecc95e",
+        func: ["Coordinates movement, balance and posture", "Motor learning and timing", "Vermis: trunk and gait · Hemispheres: ipsilateral limbs"],
+        blood: "Superior cerebellar artery (SCA), anterior inferior (AICA) and posterior inferior (PICA) cerebellar arteries.",
+        clin: ["Signs are IPSILATERAL: intention tremor, dysmetria, dysdiadochokinesia, nystagmus", "Vermis lesion (e.g. chronic alcohol use) → truncal ataxia, wide-based gait", "Tonsillar herniation through the foramen magnum is life-threatening"],
+        pearl: "DANISH: Dysdiadochokinesia, Ataxia, Nystagmus, Intention tremor, Slurred speech, Hypotonia.",
+      },
+      cord: {
+        name: "Spinal cord", latin: "Medulla spinalis", group: "hind", color: "#cfd8dc",
+        func: ["Dorsal columns: fine touch, vibration, proprioception (cross in the medulla)", "Spinothalamic tract: pain and temperature (crosses at its spinal level)", "Corticospinal tract: voluntary movement (crossed at the pyramids)"],
+        blood: "Anterior spinal artery (anterior 2/3) and paired posterior spinal arteries; artery of Adamkiewicz.",
+        clin: ["Brown-Séquard (hemisection): ipsilateral weakness and dorsal column loss, contralateral pain/temp loss", "Anterior spinal artery syndrome: paralysis and pain/temp loss, dorsal columns spared", "B12 deficiency: subacute combined degeneration"],
+        pearl: "The cord ends at about L1–L2 in adults (conus medullaris), which is why lumbar punctures go below it.",
+      },
+
+      /* ---------------- Neuron ---------------- */
+      dendrites: {
+        name: "Dendrites", latin: "Dendritum", color: "#7cc7ff",
+        func: ["Receive synaptic input from thousands of other neurons", "Graded potentials (EPSPs/IPSPs) spread toward the soma"],
+        blood: "Neurons depend on a continuous supply of glucose and oxygen: the brain uses about 20% of resting oxygen.",
+        clin: ["Reduced dendritic branching is seen in neurodevelopmental and neurodegenerative disease"],
+        pearl: "Dendrites receive; axons send.",
+      },
+      spines: {
+        name: "Dendritic spines", latin: "Spinae dendriticae", color: "#c8ffea",
+        func: ["Tiny protrusions where most excitatory (glutamate) synapses land", "Change shape and number with learning: the physical basis of synaptic plasticity"],
+        blood: "—",
+        clin: ["Abnormal spine density in fragile X syndrome", "Spine loss is an early feature of Alzheimer disease"],
+        pearl: "Long-term potentiation (via NMDA receptors) enlarges spines and strengthens synapses.",
+      },
+      soma: {
+        name: "Cell body (soma)", latin: "Perikaryon", color: "#ff6fb5",
+        func: ["Integrates incoming EPSPs and IPSPs", "Metabolic centre: protein synthesis on Nissl bodies (rough endoplasmic reticulum)"],
+        blood: "—",
+        clin: ["After axonal injury the soma swells and Nissl bodies disperse: chromatolysis"],
+        pearl: "Nissl substance is found in the soma and dendrites but NOT in the axon hillock or axon.",
+      },
+      nucleus: {
+        name: "Nucleus & nucleolus", latin: "Nucleus · Nucleolus", color: "#9a9aff",
+        func: ["Holds the genome; large and pale (euchromatic) because neurons transcribe a lot", "The prominent nucleolus makes ribosomal RNA"],
+        blood: "—",
+        clin: ["Most neurons are post-mitotic: they don't divide, so lost neurons are largely not replaced"],
+        pearl: "Histology: a big pale nucleus with a dark nucleolus gives the 'owl's eye' look.",
+      },
+      hillock: {
+        name: "Axon hillock & initial segment", latin: "Colliculus axonis", color: "#ffd24f",
+        func: ["Trigger zone: highest density of voltage-gated Na⁺ channels", "If summed input reaches threshold (about −55 mV), an action potential starts here"],
+        blood: "—",
+        clin: ["Many antiepileptic drugs (e.g. phenytoin, carbamazepine) block voltage-gated Na⁺ channels"],
+        pearl: "All-or-none: once threshold is reached the action potential is always the same size.",
+      },
+      axon: {
+        name: "Axon", latin: "Axon", color: "#ffe9a8",
+        func: ["Carries the action potential away from the soma", "Axonal transport: anterograde by kinesin, retrograde by dynein"],
+        blood: "—",
+        clin: ["Rabies virus, poliovirus and tetanus toxin travel retrograde along axons to the CNS", "Diffuse axonal injury after shearing head trauma"],
+        pearl: "Kinesin goes 'out' (+ end), dynein goes 'in': 'Dyne-in'.",
+      },
+      myelin: {
+        name: "Myelin sheath", latin: "Vagina myelini", color: "#dff3ff",
+        func: ["Lipid-rich insulation that raises membrane resistance and lowers capacitance", "Speeds conduction up to ~120 m/s", "CNS: oligodendrocytes (one cell myelinates many axons); PNS: Schwann cells (one internode each)"],
+        blood: "—",
+        clin: ["Multiple sclerosis: autoimmune CNS demyelination (oligodendrocytes)", "Guillain–Barré syndrome: PNS demyelination (Schwann cells), ascending weakness"],
+        pearl: "Schwann cells also help peripheral axons regenerate; oligodendrocytes do not.",
+      },
+      nodes: {
+        name: "Nodes of Ranvier", latin: "Nodi Ranvieri", color: "#39ff88",
+        func: ["Unmyelinated gaps packed with voltage-gated Na⁺ channels", "The action potential regenerates only here and 'jumps': saltatory conduction"],
+        blood: "—",
+        clin: ["Demyelination exposes axon between nodes → conduction block and slowing"],
+        pearl: "Saltatory comes from Latin saltare, 'to jump'.",
+      },
+      terminal: {
+        name: "Axon terminals (boutons)", latin: "Boutons terminaux", color: "#ffb347",
+        func: ["Depolarisation opens voltage-gated Ca²⁺ channels", "Ca²⁺ triggers vesicle fusion via SNARE proteins, releasing neurotransmitter"],
+        blood: "—",
+        clin: ["Botulinum toxin cleaves SNARE proteins → blocks ACh release → flaccid paralysis", "Lambert–Eaton syndrome: antibodies against presynaptic Ca²⁺ channels"],
+        pearl: "Tetanus toxin also cleaves SNAREs, but in inhibitory interneurons → spastic paralysis.",
+      },
+      vesicles: {
+        name: "Synaptic vesicles", latin: "Vesiculae synapticae", color: "#ffe066",
+        func: ["Store neurotransmitter (glutamate, GABA, ACh, dopamine...)", "Docked vesicles fuse and empty into the cleft within ~1 ms"],
+        blood: "—",
+        clin: ["Reserpine depletes monoamine vesicles; amphetamines force monoamine release"],
+        pearl: "Exocytosis is quantal: each vesicle releases a fixed 'quantum' of transmitter.",
+      },
+      cleft: {
+        name: "Synaptic cleft & postsynaptic membrane", latin: "Fissura synaptica", color: "#39ff88",
+        func: ["A ~20–40 nm gap that transmitter diffuses across", "Postsynaptic receptors: ionotropic (e.g. AMPA, NMDA, GABA-A, nicotinic) or metabotropic (GPCR)", "Signal ends by reuptake, enzymatic breakdown or diffusion"],
+        blood: "—",
+        clin: ["SSRIs block serotonin reuptake", "Acetylcholinesterase inhibitors (e.g. for myasthenia gravis, Alzheimer disease) prolong ACh action", "Myasthenia gravis: antibodies to postsynaptic nicotinic ACh receptors"],
+        pearl: "Presynaptic problem (Lambert–Eaton) improves with repeated use; postsynaptic (myasthenia) fatigues.",
+      },
+
+      /* ---------------- Heart ---------------- */
+      peri: {
+        name: "Pericardium", latin: "Pericardium", group: "peri", color: "#a9bfd6",
+        func: ["Fibrous outer sac plus a serous double layer (parietal and visceral/epicardium)", "A thin film of fluid (~15–50 mL) lets the heart beat with little friction", "Limits acute overdistension"],
+        blood: "Pericardiacophrenic arteries (internal thoracic); innervated by the phrenic nerve.",
+        clin: ["Pericarditis: sharp pain eased by sitting forward, friction rub, widespread saddle ST elevation", "Cardiac tamponade — Beck's triad: hypotension, raised JVP, muffled heart sounds; pulsus paradoxus"],
+        pearl: "Tamponade treatment is pericardiocentesis, classically via a subxiphoid approach.",
+      },
+      ra: {
+        name: "Right atrium", latin: "Atrium dextrum", group: "chambers", color: "#5b8cff",
+        func: ["Receives deoxygenated blood from the SVC, IVC and coronary sinus", "Houses the SA node (the heart's pacemaker)", "Its pressure is what the JVP reflects"],
+        blood: "Right coronary artery (the SA nodal artery comes from the RCA in ~60%).",
+        clin: ["Atrial flutter: a re-entry circuit around the tricuspid annulus (cavotricuspid isthmus)", "Right atrial enlargement: tall P waves ('P pulmonale')", "Atrial septal defect: fixed, wide splitting of S2"],
+        pearl: "The crista terminalis separates the smooth (sinus venarum) from the rough (pectinate) part of the right atrium.",
+      },
+      rv: {
+        name: "Right ventricle", latin: "Ventriculus dexter", group: "chambers", color: "#3f6dff",
+        func: ["Pumps deoxygenated blood into the low-pressure pulmonary circulation (systolic ~15–30 mmHg)", "Most anterior chamber of the heart", "Moderator band carries the right bundle branch"],
+        blood: "Right coronary artery (acute marginal branches); anterior septum from the LAD.",
+        clin: ["RV infarction with an inferior (RCA) MI: hypotension with clear lungs; avoid nitrates, give fluids", "Cor pulmonale: RV failure caused by lung disease"],
+        pearl: "In an inferior STEMI, check right-sided leads (V4R) for RV involvement.",
+      },
+      la: {
+        name: "Left atrium", latin: "Atrium sinistrum", group: "chambers", color: "#ff5a6e",
+        func: ["Receives oxygenated blood from the four pulmonary veins", "Most posterior chamber, directly in front of the oesophagus"],
+        blood: "Left circumflex artery.",
+        clin: ["Atrial fibrillation: thrombus forms in the left atrial appendage → embolic stroke", "Enlarged left atrium (mitral stenosis) can compress the oesophagus (dysphagia) or recurrent laryngeal nerve (hoarseness, Ortner syndrome)"],
+        pearl: "Transoesophageal echo images the left atrium well because the oesophagus sits right behind it.",
+      },
+      lv: {
+        name: "Left ventricle", latin: "Ventriculus sinister", group: "chambers", color: "#ff2e4d",
+        func: ["Pumps oxygenated blood into the aorta at systemic pressure (~120 mmHg systolic)", "Thickest wall of the heart; forms the apex", "Normal ejection fraction ≥ ~50–55%"],
+        blood: "LAD (anterior wall, apex, anterior septum), circumflex (lateral wall), PDA (inferior wall; from the RCA in right-dominant hearts).",
+        clin: ["Myocardial infarction and heart failure (reduced or preserved ejection fraction)", "LV hypertrophy from hypertension or aortic stenosis", "Apex beat displaced laterally when the LV is dilated"],
+        pearl: "Apex beat: normally 5th intercostal space, midclavicular line.",
+      },
+      septum: {
+        name: "Interventricular septum", latin: "Septum interventriculare", group: "chambers", color: "#d65cff",
+        func: ["Muscular wall between the ventricles with a small membranous part above", "Carries the bundle of His and its branches"],
+        blood: "LAD septal perforators (anterior two-thirds) and the PDA (posterior third).",
+        clin: ["Ventricular septal defect: the most common congenital heart defect; harsh holosystolic murmur at the left lower sternal border", "Hypertrophic cardiomyopathy: asymmetric septal hypertrophy, outflow obstruction, sudden death in young athletes"],
+        pearl: "Most VSDs involve the membranous septum; many small ones close spontaneously.",
+      },
+      aorta: {
+        name: "Aorta", latin: "Aorta ascendens · arcus · descendens", group: "vessels", color: "#ff4a4a",
+        func: ["Ascending aorta → arch (brachiocephalic trunk, left common carotid, left subclavian) → descending aorta", "Elastic recoil keeps blood flowing in diastole (Windkessel effect)"],
+        blood: "The coronary arteries arise from the aortic sinuses just above the aortic valve.",
+        clin: ["Aortic dissection: tearing chest pain radiating to the back, unequal arm blood pressures", "Coarctation: hypertension in the arms, weak femoral pulses, rib notching", "Thoracic and abdominal aortic aneurysms"],
+        pearl: "Stanford type A (involving the ascending aorta) dissection is a surgical emergency.",
+      },
+      pa: {
+        name: "Pulmonary trunk & arteries", latin: "Truncus pulmonalis", group: "vessels", color: "#5c86ff",
+        func: ["Carry deoxygenated blood from the right ventricle to the lungs", "Low-pressure circuit that receives the whole cardiac output"],
+        blood: "—",
+        clin: ["Pulmonary embolism: sudden dyspnoea, pleuritic pain, tachycardia; CTPA to diagnose", "Pulmonary hypertension: mean pulmonary artery pressure above ~20 mmHg at rest"],
+        pearl: "The pulmonary arteries are the only arteries after birth that carry deoxygenated blood.",
+      },
+      venae: {
+        name: "Superior & inferior vena cava", latin: "Vena cava superior et inferior", group: "vessels", color: "#3459d6",
+        func: ["Return deoxygenated blood from the body to the right atrium", "SVC drains head, neck and upper limbs; IVC drains everything below the diaphragm"],
+        blood: "—",
+        clin: ["SVC syndrome (often lung cancer): facial swelling, distended neck and chest veins", "Supine hypotension in late pregnancy: the uterus compresses the IVC"],
+        pearl: "The IVC passes through the diaphragm at T8 — 'I 8 (ate) 10 eggs at 12'.",
+      },
+      pveins: {
+        name: "Pulmonary veins", latin: "Venae pulmonales", group: "vessels", color: "#ff7a8a",
+        func: ["Usually four veins carrying oxygenated blood from the lungs to the left atrium"],
+        blood: "—",
+        clin: ["Atrial fibrillation often starts at triggers around the pulmonary vein openings → treated by pulmonary vein isolation (ablation)", "Total anomalous pulmonary venous return: a cyanotic congenital defect"],
+        pearl: "The pulmonary veins are the only veins after birth that carry oxygenated blood.",
+      },
+      tricuspid: {
+        name: "Tricuspid valve", latin: "Valva atrioventricularis dextra", group: "valves", color: "#ffe066",
+        func: ["Between right atrium and right ventricle; three leaflets", "Chordae tendineae and papillary muscles stop it inverting in systole", "Closes at the start of systole (part of S1)"],
+        blood: "Valve leaflets are largely avascular, nourished by diffusion from the blood.",
+        clin: ["Tricuspid regurgitation: holosystolic murmur louder on inspiration", "Infective endocarditis of the tricuspid valve in people who inject drugs (Staphylococcus aureus)", "Ebstein anomaly (linked to lithium in pregnancy)"],
+        pearl: "Listen at the left lower sternal border. Right-sided murmurs get louder on inspiration.",
+      },
+      pvalve: {
+        name: "Pulmonary valve", latin: "Valva trunci pulmonalis", group: "valves", color: "#ffc94d",
+        func: ["Between right ventricle and pulmonary trunk; three semilunar cusps", "Closes at the end of systole (P2 component of S2)"],
+        blood: "Avascular cusps, nourished by diffusion.",
+        clin: ["Pulmonary stenosis: ejection systolic murmur; a feature of Tetralogy of Fallot", "Carcinoid syndrome affects right-sided valves"],
+        pearl: "Listen at the left 2nd intercostal space. P2 normally splits from A2 on inspiration.",
+      },
+      mitral: {
+        name: "Mitral valve", latin: "Valva atrioventricularis sinistra", group: "valves", color: "#7dffb0",
+        func: ["Between left atrium and left ventricle; two leaflets (anterior and posterior)", "Closes at the start of systole (main component of S1)"],
+        blood: "Avascular leaflets; the papillary muscles get blood from the coronaries (posteromedial muscle from a single artery, the PDA).",
+        clin: ["Mitral stenosis (mostly rheumatic): opening snap and mid-diastolic rumble", "Mitral regurgitation: holosystolic murmur radiating to the axilla", "Papillary muscle rupture 3–5 days after MI → acute mitral regurgitation", "Mitral valve prolapse: mid-systolic click"],
+        pearl: "Listen at the apex; roll the patient to the left side to hear mitral stenosis.",
+      },
+      avalve: {
+        name: "Aortic valve", latin: "Valva aortae", group: "valves", color: "#39ff88",
+        func: ["Between left ventricle and aorta; three semilunar cusps", "Closes at the end of systole (A2 component of S2)"],
+        blood: "Avascular cusps; the coronary ostia sit in the sinuses just above two of them.",
+        clin: ["Aortic stenosis (calcific or bicuspid valve): ejection systolic murmur radiating to the carotids; syncope, angina, dyspnoea", "Aortic regurgitation: early diastolic murmur, collapsing pulse, wide pulse pressure"],
+        pearl: "Listen at the right 2nd intercostal space. Bicuspid aortic valve is the most common congenital valve defect.",
+      },
+      rca: {
+        name: "Right coronary artery", latin: "Arteria coronaria dextra", group: "coronary", color: "#ffa94d",
+        func: ["Arises from the right aortic sinus and runs in the right atrioventricular groove", "Supplies RA, RV, the SA node (~60%) and the AV node (~80–90%)", "Gives the posterior descending artery in right-dominant hearts (~70–80%)"],
+        blood: "—",
+        clin: ["Inferior STEMI: ST elevation in II, III, aVF", "Bradycardia and AV block (AV nodal artery)"],
+        pearl: "Coronary 'dominance' means whichever artery gives off the posterior descending artery.",
+      },
+      lca: {
+        name: "Left coronary artery (LAD & circumflex)", latin: "Arteria coronaria sinistra", group: "coronary", color: "#ffd08a",
+        func: ["Left main stem splits into the LAD and the circumflex", "LAD: anterior wall, apex, anterior two-thirds of the septum", "Circumflex: lateral wall and left atrium"],
+        blood: "—",
+        clin: ["LAD occlusion ('widowmaker'): anterior STEMI in V1–V4", "Circumflex occlusion: lateral STEMI in I, aVL, V5–V6", "Left main disease is high-risk, often treated with bypass surgery"],
+        pearl: "Most coronary filling happens in diastole, when the myocardium relaxes and stops squeezing the vessels.",
+      },
+      sa: {
+        name: "Sinoatrial (SA) node", latin: "Nodus sinuatrialis", group: "conduction", color: "#00ffd5",
+        func: ["The natural pacemaker: fires 60–100 times a minute", "Lies at the junction of the SVC and right atrium", "Automaticity from the 'funny' current (If, HCN channels)"],
+        blood: "SA nodal artery: from the RCA in ~60%, the circumflex in ~40%.",
+        clin: ["Sick sinus syndrome: bradycardia, pauses, tachy–brady episodes", "Ivabradine slows the heart by blocking the funny current"],
+        pearl: "Sympathetic stimulation speeds the SA node; vagal (parasympathetic) tone slows it.",
+      },
+      av: {
+        name: "Atrioventricular (AV) node", latin: "Nodus atrioventricularis", group: "conduction", color: "#00c8ff",
+        func: ["In the interatrial septum near the coronary sinus opening (triangle of Koch)", "Delays the impulse ~0.1 s so the ventricles fill: the PR interval", "Backup pacemaker at 40–60 /min"],
+        blood: "AV nodal artery: from the RCA in ~80–90% of people.",
+        clin: ["AV blocks: 1st degree (PR > 200 ms), Mobitz I/Wenckebach (progressive PR lengthening), Mobitz II, 3rd degree (complete)", "Beta-blockers, calcium-channel blockers, digoxin and adenosine slow AV conduction"],
+        pearl: "Adenosine briefly blocks the AV node, terminating many supraventricular tachycardias.",
+      },
+      his: {
+        name: "His–Purkinje system", latin: "Fasciculus atrioventricularis · Rami subendocardiales", group: "conduction", color: "#b2ff59",
+        func: ["Bundle of His → right and left bundle branches (left anterior and posterior fascicles) → Purkinje fibres", "Fastest conduction in the heart (~2–4 m/s), so the ventricles contract together from apex to base", "Escape pacemaker at 20–40 /min"],
+        blood: "LAD septal perforators (and the AV nodal artery for the bundle of His).",
+        clin: ["Bundle branch block: QRS ≥ 120 ms", "New LBBB with chest pain may represent an acute MI"],
+        pearl: "WiLLiaM MaRRoW: LBBB = W in V1, M in V6; RBBB = M in V1, W in V6.",
+      },
+
+      /* ---------------- Lungs ---------------- */
+      trachea: {
+        name: "Trachea", latin: "Trachea", group: "airway", color: "#d9f6fb",
+        func: ["Conducts air from the larynx to the bronchi", "C-shaped hyaline cartilage rings, open posteriorly (trachealis muscle)", "Mucociliary escalator: ciliated pseudostratified columnar epithelium with goblet cells"],
+        blood: "Inferior thyroid and bronchial arteries.",
+        clin: ["Trachea deviates away from a tension pneumothorax and toward lobar collapse", "Tracheostomy for long-term ventilation or upper-airway obstruction"],
+        pearl: "The carina sits at the level of the sternal angle (T4/T5) and is very cough-sensitive.",
+      },
+      bronchi: {
+        name: "Bronchi & bronchial tree", latin: "Bronchi principales · arbor bronchialis", group: "airway", color: "#80deea",
+        func: ["Right main bronchus is wider, shorter and more vertical than the left", "About 23 generations: main → lobar → segmental → bronchioles → terminal bronchioles → respiratory bronchioles → alveoli", "Conducting zone = anatomical dead space (~150 mL)"],
+        blood: "Bronchial arteries (from the descending aorta and intercostals) supply the airway walls.",
+        clin: ["Inhaled foreign bodies most often go down the right main bronchus", "Asthma: reversible bronchoconstriction, wheeze", "Bronchiectasis (e.g. cystic fibrosis): permanently dilated, infected airways"],
+        pearl: "Bronchioles have smooth muscle but no cartilage, which is why they can clamp shut in asthma.",
+      },
+      rul: {
+        name: "Right upper lobe", latin: "Lobus superior pulmonis dextri", group: "lobes", color: "#4fc3f7",
+        func: ["Three segments: apical, posterior, anterior", "Separated from the middle lobe by the horizontal fissure"],
+        blood: "Pulmonary arteries (gas exchange) and bronchial arteries (lung tissue).",
+        clin: ["Pancoast tumour at the apex: Horner syndrome, shoulder/arm pain", "Reactivation tuberculosis favours the upper lobe apices", "Aspiration while lying flat often reaches the posterior segment"],
+        pearl: "The horizontal fissure follows the 4th rib anteriorly.",
+      },
+      rml: {
+        name: "Right middle lobe", latin: "Lobus medius pulmonis dextri", group: "lobes", color: "#81c784",
+        func: ["Two segments: lateral and medial", "Lies between the horizontal and oblique fissures, mostly anterior"],
+        blood: "Pulmonary and bronchial arteries.",
+        clin: ["Middle lobe consolidation blurs the right heart border on chest X-ray (silhouette sign)", "Middle lobe syndrome: recurrent collapse of its narrow bronchus"],
+        pearl: "Listen to the middle lobe from the front: it barely reaches the back.",
+      },
+      rll: {
+        name: "Right lower lobe", latin: "Lobus inferior pulmonis dextri", group: "lobes", color: "#9575cd",
+        func: ["Five segments: superior and four basal", "Mostly posterior and inferior, below the oblique fissure"],
+        blood: "Pulmonary and bronchial arteries.",
+        clin: ["Commonest site of aspiration when upright (straighter right main bronchus)", "Consolidation blurs the right hemidiaphragm"],
+        pearl: "The lower lobes are best heard from the back.",
+      },
+      lul: {
+        name: "Left upper lobe (with lingula)", latin: "Lobus superior pulmonis sinistri", group: "lobes", color: "#ffb74d",
+        func: ["Apicoposterior and anterior segments plus the lingula", "The lingula is the left-sided equivalent of the right middle lobe", "Cardiac notch leaves room for the heart"],
+        blood: "Pulmonary and bronchial arteries.",
+        clin: ["Lingular consolidation blurs the left heart border"],
+        pearl: "The left lung has only two lobes because the heart takes up space on that side.",
+      },
+      lll: {
+        name: "Left lower lobe", latin: "Lobus inferior pulmonis sinistri", group: "lobes", color: "#f06292",
+        func: ["Superior and basal segments, below the oblique fissure"],
+        blood: "Pulmonary and bronchial arteries.",
+        clin: ["Retrocardiac consolidation can hide behind the heart shadow", "Blurs the left hemidiaphragm"],
+        pearl: "Always look 'through' the heart on a chest X-ray for left lower lobe disease.",
+      },
+      pleura: {
+        name: "Pleura", latin: "Pleura visceralis et parietalis", group: "pleura", color: "#b0c4d6",
+        func: ["Visceral pleura covers the lung; parietal pleura lines the chest wall", "A thin film of fluid between them couples the lungs to the chest wall", "Parietal pleura is pain-sensitive; visceral pleura is not"],
+        blood: "Parietal: intercostal and internal thoracic arteries. Visceral: bronchial arteries.",
+        clin: ["Pneumothorax; tension pneumothorax needs immediate decompression", "Pleural effusion blunts the costophrenic angle (transudate vs exudate by Light's criteria)", "Mesothelioma after asbestos exposure"],
+        pearl: "Pleuritic pain is sharp and worse on breathing in — it comes from the parietal pleura.",
+      },
+      diaphragm: {
+        name: "Diaphragm", latin: "Diaphragma", group: "muscle", color: "#ff8a65",
+        func: ["Main muscle of quiet inspiration: contracts and flattens to enlarge the chest", "Openings: IVC at T8, oesophagus at T10, aorta at T12"],
+        blood: "Inferior phrenic, musculophrenic and pericardiacophrenic arteries.",
+        clin: ["Phrenic nerve palsy → raised hemidiaphragm", "Diaphragmatic irritation refers pain to the shoulder tip (C4)", "Hiatus hernia; congenital (Bochdalek) hernia, usually left-sided"],
+        pearl: "'C3, 4, 5 keeps the diaphragm alive' — the phrenic nerve roots.",
+      },
+      pvessels: {
+        name: "Pulmonary arteries & veins", latin: "Arteriae et venae pulmonales", group: "vessels", color: "#c07dff",
+        func: ["Arteries (blue here) run alongside the bronchi carrying deoxygenated blood", "Veins (red here) run between segments carrying oxygenated blood to the left atrium", "Hypoxic vasoconstriction diverts blood to well-ventilated areas"],
+        blood: "—",
+        clin: ["Pulmonary embolism → ventilation/perfusion mismatch", "Pulmonary oedema in left heart failure", "Pulmonary hypertension"],
+        pearl: "Hypoxia constricts pulmonary vessels but dilates systemic ones — the lung is the exception.",
+      },
+
+      /* ---------------- Kidney ---------------- */
+      capsule: {
+        name: "Renal capsule & fat", latin: "Capsula fibrosa renis", group: "outer", color: "#b6c4d2",
+        func: ["Tough fibrous capsule around the kidney", "Surrounded by perirenal fat and Gerota's (renal) fascia"],
+        blood: "Capsular branches of the renal and adrenal arteries.",
+        clin: ["Perinephric abscess", "Subcapsular haematoma after trauma; 'Page kidney' (compression → hypertension)"],
+        pearl: "Gerota's fascia initially contains the spread of renal cell carcinoma and perinephric collections.",
+      },
+      cortex: {
+        name: "Renal cortex", latin: "Cortex renalis", group: "outer", color: "#ff8a80",
+        func: ["Contains all the glomeruli plus proximal and distal tubules", "Renal columns extend between the pyramids", "About 1 million nephrons per kidney"],
+        blood: "Cortical radiate (interlobular) arteries from the arcuate arteries; most renal blood flow goes to the cortex.",
+        clin: ["Renal cell carcinoma (clear cell type arises from the proximal tubule): haematuria, flank pain, mass", "Acute cortical necrosis"],
+        pearl: "The kidneys receive ~20–25% of cardiac output despite being <1% of body weight.",
+      },
+      rmedulla: {
+        name: "Renal medulla (pyramids)", latin: "Medulla renalis · pyramides renales", group: "inner", color: "#d39bff",
+        func: ["8–18 pyramids containing loops of Henle and collecting ducts", "Countercurrent multiplication builds an osmotic gradient up to ~1200 mOsm/kg", "Each pyramid's tip (papilla) drains into a minor calyx"],
+        blood: "Vasa recta: slow blood flow that preserves the medullary gradient.",
+        clin: ["Papillary necrosis: analgesics/NSAIDs, sickle cell disease, diabetes, pyelonephritis, obstruction", "Medullary sponge kidney"],
+        pearl: "The inner medulla runs close to hypoxia because its blood flow is deliberately low.",
+      },
+      calyces: {
+        name: "Calyces & renal pelvis", latin: "Calices renales · pelvis renalis", group: "collecting", color: "#fff59d",
+        func: ["Minor calyces cup the papillae → major calyces → renal pelvis → ureter", "Smooth muscle starts peristalsis toward the ureter"],
+        blood: "Branches of the renal artery.",
+        clin: ["Staghorn calculus (struvite, urease-producing bacteria e.g. Proteus) fills the calyces", "Hydronephrosis: calyces dilate behind an obstruction", "Pelviureteric junction (PUJ) obstruction"],
+        pearl: "Urine leaves each papilla through the papillary ducts (of Bellini).",
+      },
+      ureter: {
+        name: "Ureter", latin: "Ureter", group: "collecting", color: "#ffe082",
+        func: ["~25–30 cm muscular tube that moves urine by peristalsis", "Retroperitoneal; enters the bladder obliquely, which acts as a one-way valve"],
+        blood: "Segmental: renal, gonadal, aortic, iliac and vesical branches.",
+        clin: ["Renal colic: loin-to-groin pain where stones lodge", "Stones stick at three narrowings: pelviureteric junction, pelvic brim, vesicoureteric junction", "Can be injured during hysterectomy"],
+        pearl: "'Water under the bridge': the ureter passes under the uterine artery and the vas deferens.",
+      },
+      rartery: {
+        name: "Renal artery", latin: "Arteria renalis", group: "vessels", color: "#ff5252",
+        func: ["From the abdominal aorta at about L1–L2", "Segmental (end) arteries → interlobar → arcuate → cortical radiate → afferent arterioles"],
+        blood: "It is the kidney's blood supply: ~20–25% of cardiac output.",
+        clin: ["Renal artery stenosis → renovascular hypertension: atherosclerosis in older adults, fibromuscular dysplasia ('string of beads') in young women", "Bilateral stenosis: AKI after starting an ACE inhibitor", "Segmental arteries are end arteries → wedge-shaped infarcts"],
+        pearl: "The right renal artery passes behind the inferior vena cava.",
+      },
+      rvein: {
+        name: "Renal vein", latin: "Vena renalis", group: "vessels", color: "#448aff",
+        func: ["Drains into the inferior vena cava", "The LEFT renal vein is longer, crosses in front of the aorta under the SMA, and receives the left gonadal and left adrenal veins"],
+        blood: "—",
+        clin: ["Nutcracker syndrome: left renal vein squeezed between SMA and aorta → haematuria, left varicocele", "Renal vein thrombosis (e.g. membranous nephropathy)", "Renal cell carcinoma can grow into the renal vein and IVC"],
+        pearl: "A new left-sided varicocele that doesn't empty lying down → think left renal tumour.",
+      },
+      adrenal: {
+        name: "Adrenal gland", latin: "Glandula suprarenalis", group: "adrenal", color: "#ffd54f",
+        func: ["Cortex — zona Glomerulosa: aldosterone (salt); Fasciculata: cortisol (sugar); Reticularis: androgens (sex)", "Medulla: chromaffin cells secrete adrenaline and noradrenaline"],
+        blood: "Superior (from inferior phrenic), middle (from aorta) and inferior (from renal) suprarenal arteries. Left adrenal vein → left renal vein; right → IVC.",
+        clin: ["Cushing syndrome (cortisol excess)", "Conn syndrome: hypertension with hypokalaemia", "Addison disease: hyperpigmentation, hyponatraemia, hyperkalaemia", "Phaeochromocytoma: episodic headache, sweating, palpitations"],
+        pearl: "GFR → salt, sugar, sex: 'the deeper you go, the sweeter it gets'.",
+      },
+
+      /* ---------------- Nephron ---------------- */
+      glom: {
+        name: "Glomerulus", latin: "Glomerulus", color: "#ff5c5c",
+        func: ["A tuft of capillaries that filters plasma: ~180 L/day (GFR ≈ 125 mL/min)", "Filtration barrier: fenestrated endothelium, basement membrane, podocyte foot processes (slit diaphragm)", "Cells and most proteins stay in the blood"],
+        blood: "In through the afferent arteriole, out through the efferent arteriole.",
+        clin: ["Nephrotic syndrome (podocyte damage): proteinuria > 3.5 g/day, oedema, low albumin, high lipids", "Nephritic syndrome: haematuria with red cell casts, hypertension (e.g. post-streptococcal, IgA nephropathy)"],
+        pearl: "ACE inhibitors relax the efferent arteriole, lowering glomerular pressure — protective in diabetic kidney disease.",
+      },
+      bowman: {
+        name: "Bowman's capsule", latin: "Capsula glomerularis", color: "#e3f6ff",
+        func: ["Cup around the glomerulus that collects the filtrate", "Glomerulus + capsule = renal corpuscle"],
+        blood: "—",
+        clin: ["Crescents of proliferating cells in Bowman's space mark rapidly progressive glomerulonephritis"],
+        pearl: "Bowman's space opens into the proximal tubule at the 'urinary pole'.",
+      },
+      pct: {
+        name: "Proximal convoluted tubule", latin: "Tubulus contortus proximalis", color: "#4fc3f7",
+        func: ["Reabsorbs ~65% of Na⁺ and water (isosmotic)", "Reabsorbs all filtered glucose and amino acids, most bicarbonate and phosphate", "Secretes organic acids, drugs and H⁺; brush border for surface area"],
+        blood: "Peritubular capillaries from the efferent arteriole.",
+        clin: ["Acute tubular necrosis (ischaemia, toxins): the PCT is very vulnerable", "Fanconi syndrome: generalised PCT failure", "SGLT2 inhibitors block glucose reabsorption here; acetazolamide acts here"],
+        pearl: "Glucose appears in urine once blood glucose exceeds ~10 mmol/L (~180 mg/dL): the transport maximum.",
+      },
+      loopthin: {
+        name: "Loop of Henle (thin limbs)", latin: "Ansa nephroni · pars descendens", color: "#a58cff",
+        func: ["Thin descending limb: permeable to water, not salt → fluid concentrates", "Dives into the salty medulla, turns and comes back up"],
+        blood: "Vasa recta alongside the loop.",
+        clin: ["Long loops (juxtamedullary nephrons) allow concentrated urine"],
+        pearl: "Descending: water out. Ascending: salt out. Together they build the countercurrent multiplier.",
+      },
+      tal: {
+        name: "Thick ascending limb", latin: "Pars ascendens crassa", color: "#f06292",
+        func: ["NKCC2 pumps out Na⁺, K⁺, 2Cl⁻ but no water → the 'diluting segment'", "Reabsorbs ~25% of filtered Na⁺; Ca²⁺ and Mg²⁺ follow between cells", "Secretes uromodulin (Tamm–Horsfall protein), the matrix of urinary casts"],
+        blood: "Peritubular capillaries and vasa recta.",
+        clin: ["Loop diuretics (furosemide) block NKCC2 → hypokalaemia, hypocalcaemia", "Bartter syndrome: inherited defect resembling loop diuretic use"],
+        pearl: "Loops lose calcium; thiazides hold on to it.",
+      },
+      dct: {
+        name: "Distal convoluted tubule", latin: "Tubulus contortus distalis", color: "#81c784",
+        func: ["NCC reabsorbs Na⁺ and Cl⁻ (~5–10% of filtered Na⁺)", "PTH increases Ca²⁺ reabsorption here"],
+        blood: "Peritubular capillaries.",
+        clin: ["Thiazide diuretics block NCC → hyponatraemia, hypokalaemia, hypercalcaemia", "Gitelman syndrome: inherited defect resembling thiazide use"],
+        pearl: "Thiazides are used to prevent calcium kidney stones because they reduce urinary calcium.",
+      },
+      jga: {
+        name: "Juxtaglomerular apparatus", latin: "Apparatus juxtaglomerularis", color: "#ffd54f",
+        func: ["Macula densa (DCT cells) senses NaCl in the tubule", "Juxtaglomerular cells in the afferent arteriole secrete renin → angiotensin II → aldosterone (RAAS)", "Tubuloglomerular feedback keeps GFR stable"],
+        blood: "Afferent arteriole wall.",
+        clin: ["Renal artery stenosis → low perfusion → high renin → hypertension", "ACE inhibitors and ARBs block the RAAS"],
+        pearl: "Low NaCl at the macula densa or low pressure in the afferent arteriole → more renin.",
+      },
+      cd: {
+        name: "Collecting duct", latin: "Tubulus colligens", color: "#ffb74d",
+        func: ["Principal cells: aldosterone → ENaC Na⁺ reabsorption and K⁺ secretion", "ADH → aquaporin-2 channels → water reabsorption → concentrated urine", "Intercalated cells: acid–base balance (H⁺ / HCO₃⁻)"],
+        blood: "Peritubular capillaries and vasa recta.",
+        clin: ["Nephrogenic diabetes insipidus (e.g. lithium): no response to ADH", "SIADH: too much water reabsorbed → hyponatraemia", "Spironolactone and amiloride are potassium-sparing diuretics acting here"],
+        pearl: "With maximal ADH, urine can reach ~1200 mOsm/kg; without ADH it can be as dilute as ~50.",
+      },
+      arterioles: {
+        name: "Afferent & efferent arterioles", latin: "Arteriolae glomerulares", color: "#ff8a80",
+        func: ["Afferent brings blood in, efferent takes it out: their tone sets glomerular pressure", "Prostaglandins dilate the afferent; angiotensin II constricts the efferent"],
+        blood: "From the cortical radiate arteries.",
+        clin: ["NSAIDs constrict the afferent arteriole → lower GFR", "'Triple whammy' AKI: NSAID + ACE inhibitor/ARB + diuretic"],
+        pearl: "Afferent = Arrives, Efferent = Exits.",
+      },
+      ptc: {
+        name: "Peritubular capillaries & vasa recta", latin: "Vasa peritubularia · vasa recta", color: "#ef9a9a",
+        func: ["Second capillary bed (after the glomerulus) that takes back reabsorbed water and solutes", "Vasa recta loop alongside Henle's loop and preserve the medullary gradient"],
+        blood: "From the efferent arteriole.",
+        clin: ["Low medullary flow makes the deep medulla prone to ischaemic injury"],
+        pearl: "The kidney is a 'portal' circulation: two capillary beds in series.",
+      },
+    };
+
+    /* ================================================================
+       Renderer, scene, camera
+       ================================================================ */
+
+    let renderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    } catch {
+      document.getElementById("fallback").style.display = "grid";
+      throw new Error("WebGL unavailable");
+    }
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.localClippingEnabled = true;
+    document.body.prepend(renderer.domElement);
+
+    const labelRenderer = new CSS2DRenderer();
+    labelRenderer.setSize(innerWidth, innerHeight);
+    Object.assign(labelRenderer.domElement.style, { position: "fixed", inset: "0", pointerEvents: "none", zIndex: 4 });
+    document.body.appendChild(labelRenderer.domElement);
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.01, 200);
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.minDistance = 0.5;
+    controls.maxDistance = 16;
+
+    const composer = new EffectComposer(renderer);
+    composer.addPass(new RenderPass(scene, camera));
+    const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.55, 0.45, 0.4);
+    composer.addPass(bloom);
+    composer.addPass(new OutputPass());
+
+    const disc = (() => {
+      const c = document.createElement("canvas");
+      c.width = c.height = 64;
+      const g = c.getContext("2d");
+      const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+      grd.addColorStop(0, "rgba(255,255,255,1)");
+      grd.addColorStop(0.45, "rgba(255,255,255,0.85)");
+      grd.addColorStop(1, "rgba(255,255,255,0)");
+      g.fillStyle = grd;
+      g.fillRect(0, 0, 64, 64);
+      return new THREE.CanvasTexture(c);
+    })();
+
+    /* ================================================================
+       Point sampling helpers
+       ================================================================ */
+
+    const V3 = THREE.Vector3;
+    let seed = 86;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+    const clamp01 = (v) => Math.min(1, Math.max(0, v));
+    const lerp = (a, b, k) => a + (b - a) * k;
+    const randDir = () => {
+      const u = rnd() * 2 - 1, t = rnd() * Math.PI * 2, s = Math.sqrt(1 - u * u);
+      return [s * Math.cos(t), u, s * Math.sin(t)];
+    };
+    const inEllipsoid = (p, c, r, k = 1) =>
+      ((p[0] - c[0]) / r[0]) ** 2 + ((p[1] - c[1]) / r[1]) ** 2 + ((p[2] - c[2]) / r[2]) ** 2 < k;
+
+    // Folding pattern for gyri and sulci (sum of warped sines)
+    const gyri = (d) =>
+      Math.sin(8 * d[0] + 2.1 * Math.sin(6 * d[2])) * Math.cos(9 * d[2] + 1.7 * Math.sin(7 * d[1])) +
+      0.5 * Math.sin(13 * d[1] + 5 * d[0] + 2 * Math.sin(9 * d[2]));
+
+    function ellipsoidSurface(n, c, r, { noise = 0, folia = 0, taper = 0, keep } = {}) {
+      const P = [], S = [];
+      for (let tries = 0; P.length / 3 < n && tries < n * 30; tries++) {
+        const d = randDir();
+        let k = 1, shade = 0.85 + 0.15 * rnd();
+        if (noise) {
+          const v = gyri(d);
+          k = 1 + noise * v;
+          shade = 0.5 + 0.5 * clamp01((v + 0.6) / 1.4);
+        }
+        if (folia) {
+          const v = Math.sin(folia * d[1] + 3 * Math.sin(4 * d[0]));
+          k = 1 + 0.025 * v;
+          shade = 0.55 + 0.45 * clamp01((v + 1) / 2);
+        }
+        // Taper narrows the lower half into a cone (ventricles)
+        const tk = taper && d[1] < 0 ? 1 + taper * d[1] : 1;
+        const p = [c[0] + r[0] * d[0] * k * tk, c[1] + r[1] * d[1] * k, c[2] + r[2] * d[2] * k * tk];
+        if (keep && !keep(p, d)) continue;
+        P.push(...p);
+        S.push(shade);
+      }
+      return { P, S };
+    }
+
+    function ellipsoidVolume(n, c, r, keep) {
+      const P = [], S = [];
+      for (let tries = 0; P.length / 3 < n && tries < n * 30; tries++) {
+        const d = [rnd() * 2 - 1, rnd() * 2 - 1, rnd() * 2 - 1];
+        const q = d[0] ** 2 + d[1] ** 2 + d[2] ** 2;
+        if (q > 1) continue;
+        const p = [c[0] + r[0] * d[0], c[1] + r[1] * d[1], c[2] + r[2] * d[2]];
+        if (keep && !keep(p)) continue;
+        P.push(...p);
+        S.push(0.6 + 0.4 * Math.sqrt(q)); // brighter rim so volumes read as solid
+      }
+      return { P, S };
+    }
+
+    // Points on/inside a tube that follows curve(t) for t in [0,1]
+    function tube(n, curve, radius, { fill = 0.35 } = {}) {
+      const P = [], S = [];
+      const up = new V3(0, 1, 0), side = new V3(1, 0, 0);
+      for (let i = 0; i < n; i++) {
+        const t = rnd();
+        const a = new V3(...curve(Math.max(0, t - 0.005)));
+        const b = new V3(...curve(Math.min(1, t + 0.005)));
+        const c = new V3(...curve(t));
+        const tan = b.sub(a).normalize();
+        const ref = Math.abs(tan.dot(up)) > 0.9 ? side : up;
+        const n1 = new V3().crossVectors(tan, ref).normalize();
+        const n2 = new V3().crossVectors(tan, n1).normalize();
+        const ang = rnd() * Math.PI * 2;
+        const rr = radius(t) * (1 - fill + fill * rnd());
+        c.addScaledVector(n1, Math.cos(ang) * rr).addScaledVector(n2, Math.sin(ang) * rr);
+        P.push(c.x, c.y, c.z);
+        S.push(0.6 + 0.4 * (rr / Math.max(1e-6, radius(t))));
+      }
+      return { P, S };
+    }
+
+    // Smooth curve through control points, as a t → [x,y,z] function
+    const crv = (pts) => {
+      const c = new THREE.CatmullRomCurve3(pts.map((p) => new V3(...p)));
+      const f = (t) => c.getPoint(Math.min(1, Math.max(0, t))).toArray();
+      f.length3 = c.getLength();
+      return f;
+    };
+    const line = (a, b) => (t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+    const tubeLen = (curve, perUnit) => Math.max(40, Math.round((curve.length3 || 1) * perUnit));
+
+    // A valve: annulus ring plus leaflet lines meeting near the centre
+    function valve(n, c, normal, R, leaflets) {
+      const nrm = new V3(...normal).normalize();
+      const u = new V3().crossVectors(nrm, Math.abs(nrm.y) > 0.9 ? new V3(1, 0, 0) : new V3(0, 1, 0)).normalize();
+      const w = new V3().crossVectors(nrm, u).normalize();
+      const P = [], S = [];
+      for (let i = 0; i < n; i++) {
+        let p;
+        if (rnd() < 0.55) {
+          const a = rnd() * Math.PI * 2, r = R * (0.9 + 0.1 * rnd());
+          p = new V3(...c).addScaledVector(u, Math.cos(a) * r).addScaledVector(w, Math.sin(a) * r);
+        } else {
+          const k = Math.floor(rnd() * leaflets);
+          const a = (k / leaflets) * Math.PI * 2 + (rnd() - 0.5) * 0.08;
+          const s = rnd();
+          p = new V3(...c).addScaledVector(u, Math.cos(a) * R * s).addScaledVector(w, Math.sin(a) * R * s).addScaledVector(nrm, 0.035 * (1 - s));
+        }
+        P.push(p.x, p.y, p.z);
+        S.push(0.8 + 0.2 * rnd());
+      }
+      return { P, S };
+    }
+
+    // Recursive branching tree (dendrites, bronchi, vessels)
+    function tree(start, dir, len, radius, depth, maxDepth, kids, out, spineOut) {
+      const end = start.clone().addScaledVector(dir, len);
+      const wob = new V3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).multiplyScalar(len * 0.25);
+      const mid = start.clone().lerp(end, 0.5).add(wob);
+      const curve = new THREE.QuadraticBezierCurve3(start, mid, end);
+      out.push(tube(Math.max(30, Math.round(300 * len)), (t) => curve.getPoint(t).toArray(), (t) => radius * (1 - 0.45 * t), { fill: 0.4 }));
+      if (spineOut && depth >= 1) {
+        const P = [], S = [];
+        for (let i = 0; i < 40 * len; i++) {
+          const p = curve.getPoint(rnd());
+          const o = new V3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize().multiplyScalar(radius + 0.03);
+          P.push(p.x + o.x, p.y + o.y, p.z + o.z);
+          S.push(1);
+        }
+        spineOut.push({ P, S });
+      }
+      if (depth < maxDepth) {
+        const k = depth === 0 ? kids + 1 : kids;
+        for (let i = 0; i < k; i++) {
+          const nd = dir.clone().add(new V3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).multiplyScalar(1.1)).normalize();
+          tree(end, nd, len * 0.68, radius * 0.64, depth + 1, maxDepth, kids, out, spineOut);
+        }
+      }
+    }
+
+    const merge = (...parts) => {
+      const out = { P: parts.flatMap((p) => p.P), S: parts.flatMap((p) => p.S) };
+      if (parts.some((p) => p.C)) out.C = parts.flatMap((p) => p.C || p.S.flatMap(() => [1, 1, 1]));
+      return out;
+    };
+    const mirrorX = (part) => ({ P: part.P.map((v, i) => (i % 3 === 0 ? -v : v)), S: part.S.slice() });
+    const both = (part) => merge(part, mirrorX(part));
+    const tint = (part, hex) => {
+      const c = new THREE.Color(hex);
+      return { ...part, C: part.S.flatMap(() => [c.r, c.g, c.b]) };
+    };
+
+    /* ================================================================
+       Scenes: one per body system, plus the microscopic zooms
+       ================================================================ */
+
+    const SCENES = {
+      brain: {
+        name: "brain", cmd: "plot3d(brain, resolution=neuron)", status: "mapping ~86 billion neurons into 28 structures",
+        groups: { lobes: "CEREBRAL LOBES", areas: "FUNCTIONAL CORTEX", deep: "DEEP STRUCTURES", ventricles: "VENTRICLES · CSF", hind: "BRAINSTEM · CEREBELLUM" },
+        shell: ["lobes", "areas"], xrayLabel: "x-ray cortex", cutLabel: "midline cut", midX: 0,
+        micro: "neuron", view: { p: [3.0, 1.2, 2.5], t: [0, -0.1, -0.05] }, focus: 2.4, pick: 0.03,
+      },
+      neuron: {
+        name: "neuron", parent: "brain", cmd: "plot3d(neuron, zoom=×10,000)", status: "one cortical pyramidal-style neuron",
+        listTitle: "PARTS OF A NEURON", enterLabel: "🔬 zoom into a neuron",
+        view: { p: [2.2, 3.6, 10.2], t: [2.4, 0, 0] }, focus: 2.2, pick: 0.06,
+      },
+      heart: {
+        name: "heart", cmd: "plot3d(heart, rate=72/min)", status: "19 structures · ~100,000 beats a day",
+        groups: { peri: "PERICARDIUM", chambers: "CHAMBERS", valves: "VALVES", vessels: "GREAT VESSELS", coronary: "CORONARY ARTERIES", conduction: "CONDUCTION SYSTEM" },
+        shell: ["peri", "chambers"], xrayLabel: "x-ray walls", cutLabel: "cut-away",
+        view: { p: [1.9, 0.8, 3.1], t: [0, 0.15, 0] }, focus: 1.8, pick: 0.03,
+      },
+      lungs: {
+        name: "lungs", cmd: "plot3d(lungs, breaths≈20,000/day)", status: "10 structures · ~300–500 million alveoli",
+        groups: { airway: "AIRWAYS", lobes: "LUNG LOBES", pleura: "PLEURA", muscle: "RESPIRATORY MUSCLE", vessels: "PULMONARY VESSELS" },
+        shell: ["lobes", "pleura"], xrayLabel: "x-ray lung tissue", cutLabel: "cut-away",
+        view: { p: [0.8, 0.5, 4.0], t: [0, 0.05, 0] }, focus: 2.1, pick: 0.03,
+      },
+      kidney: {
+        name: "kidney", cmd: "plot3d(left_kidney)", status: "8 structures · ~1 million nephrons",
+        groups: { outer: "CAPSULE · CORTEX", inner: "MEDULLA", collecting: "COLLECTING SYSTEM", vessels: "RENAL VESSELS", adrenal: "ADRENAL GLAND" },
+        shell: ["outer"], xrayLabel: "x-ray cortex", cutLabel: "cut-away",
+        micro: "nephron", view: { p: [-2.3, 0.5, 4.3], t: [-0.3, -0.3, 0] }, focus: 2.0, pick: 0.03,
+      },
+      nephron: {
+        name: "nephron", parent: "kidney", cmd: "plot3d(nephron, zoom=×1,000)", status: "one nephron, not to scale",
+        listTitle: "PARTS OF A NEPHRON", enterLabel: "🔬 zoom into a nephron",
+        view: { p: [1.3, -0.5, 8.4], t: [1.1, -0.9, 0] }, focus: 2.4, pick: 0.06,
+      },
+    };
+    for (const [key, sc] of Object.entries(SCENES)) {
+      sc.key = key;
+      sc.group = new THREE.Group();
+      sc.group.visible = false;
+      sc.frameLabels = [];
+      scene.add(sc.group);
+    }
+
+    const structures = [];
+    const clipPlane = new THREE.Plane(new V3(-1, 0, 0), 100);
+
+    function addStructure(sceneKey, id, part, { size = 0.026, opacity = 0.8, bilateral = false, labelAt, parent } = {}) {
+      const sc = SCENES[sceneKey];
+      const meta = INFO[id];
+      const n = part.P.length / 3;
+      const target = new Float32Array(part.P);
+      const start = new Float32Array(n * 3);
+      const col = new Float32Array(n * 3);
+      const base = new THREE.Color(meta.color);
+      for (let i = 0; i < n; i++) {
+        const s = part.S[i];
+        const r = part.C ? part.C[i * 3] : base.r, g = part.C ? part.C[i * 3 + 1] : base.g, b = part.C ? part.C[i * 3 + 2] : base.b;
+        col[i * 3] = r * s; col[i * 3 + 1] = g * s; col[i * 3 + 2] = b * s;
+        // Intro: points start in a swirling cloud and settle into place
+        const a = rnd() * Math.PI * 2, rr = 3 + rnd() * 4;
+        start[i * 3] = Math.cos(a) * rr; start[i * 3 + 1] = (rnd() - 0.5) * 5; start[i * 3 + 2] = Math.sin(a) * rr;
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(target), 3));
+      geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+      const mat = new THREE.PointsMaterial({
+        size, map: disc, vertexColors: true, transparent: true, opacity, depthWrite: false,
+        blending: THREE.AdditiveBlending, clippingPlanes: sc.parent ? [] : [clipPlane],
+      });
+      const points = new THREE.Points(geo, mat);
+      const host = parent || sc.group;
+      host.add(points);
+
+      // Label sits on the patient's left copy of paired structures
+      let cx = 0, cy = 0, cz = 0, m = 0;
+      for (let i = 0; i < n; i++) {
+        if (bilateral && target[i * 3] < 0) continue;
+        cx += target[i * 3]; cy += target[i * 3 + 1]; cz += target[i * 3 + 2]; m++;
+      }
+      const centroid = labelAt ? new V3(...labelAt) : new V3(cx / m, cy / m, cz / m);
+      const el = document.createElement("div");
+      el.className = "lbl";
+      el.style.color = meta.color;
+      el.textContent = meta.name;
+      const label = new CSS2DObject(el);
+      label.position.copy(centroid);
+      label.visible = false;
+      host.add(label);
+
+      const s = { id, meta, scene: sceneKey, points, mat, size, baseOpacity: opacity, target, start, centroid, label, visible: true };
+      structures.push(s);
+      return s;
+    }
+    const get = (id) => structures.find((s) => s.id === id);
+
+    // Grid floor + orientation labels, like a plot frame
+    function addFrame(sceneKey, floorY, half) {
+      const g = SCENES[sceneKey].group;
+      const grid = new THREE.GridHelper(half * 2.5, 32, 0x00ff41, 0x00ff41);
+      grid.position.y = floorY;
+      grid.material.transparent = true;
+      grid.material.opacity = 0.12;
+      g.add(grid);
+      const axisMat = new THREE.LineBasicMaterial({ color: 0x00ff41, transparent: true, opacity: 0.45 });
+      for (const [a, b] of [[[-half, floorY, 0], [half, floorY, 0]], [[0, floorY, -half], [0, floorY, half]]]) {
+        g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new V3(...a), new V3(...b)]), axisMat));
+      }
+      for (const [text, pos] of [["ANTERIOR", [0, floorY, half + 0.15]], ["POSTERIOR", [0, floorY, -half - 0.15]], ["LEFT", [half + 0.2, floorY, 0]], ["RIGHT", [-half - 0.2, floorY, 0]]]) {
+        const el = document.createElement("div");
+        el.className = "axis";
+        el.textContent = text;
+        const o = new CSS2DObject(el);
+        o.position.set(...pos);
+        o.visible = false;
+        g.add(o);
+        SCENES[sceneKey].frameLabels.push(o);
+      }
+    }
+
+    /* ================================================================
+       BRAIN
+       ================================================================ */
+    {
+      const HEMI = { c: [0.47, 0.3, 0], r: [0.5, 0.62, 1.1] };
+      const TEMP = { c: [0.6, -0.14, 0.02], r: [0.3, 0.24, 0.6] };
+      const zCentral = (y) => -0.05 + (0.92 - y) * 0.36; // central sulcus slants forward as it descends
+
+      const keys = ["frontal", "parietal", "temporal", "occipital", "motor", "somato", "broca", "wernicke"];
+      const buckets = Object.fromEntries(keys.map((k) => [k, { P: [], S: [] }]));
+      const put = (k, p, s) => { buckets[k].P.push(...p); buckets[k].S.push(s); };
+
+      for (const side of [1, -1]) {
+        const hc = [HEMI.c[0] * side, HEMI.c[1], HEMI.c[2]];
+        const tc = [TEMP.c[0] * side, TEMP.c[1], TEMP.c[2]];
+        const hemi = ellipsoidSurface(17000, hc, HEMI.r, { noise: 0.045 });
+        for (let i = 0; i < hemi.S.length; i++) {
+          const p = hemi.P.slice(i * 3, i * 3 + 3);
+          const [x, y, z] = p;
+          if (inEllipsoid(p, tc, TEMP.r, 0.92)) continue; // union with the temporal lobe
+          if (Math.abs(x) < 0.025) continue; // longitudinal fissure
+          if (y < 0.02 && Math.abs(x) < 0.33 && z < 0.38 && z > -0.62) continue; // room for diencephalon and brainstem
+          const zc = zCentral(y);
+          if (y > 0.0 && Math.abs(z - zc) < 0.013 && Math.abs(x) > 0.08) continue; // central sulcus groove
+          const s = hemi.S[i];
+          if (z < -0.7 + (y - 0.3) * 0.12) put("occipital", p, s);
+          else if (z > zc + 0.14) {
+            const isBroca = side === 1 && x > 0.3 && z > 0.36 && z < 0.74 && y > 0.02 && y < 0.36;
+            put(isBroca ? "broca" : "frontal", p, s);
+          } else if (z > zc) put("motor", p, s);
+          else if (z > zc - 0.14) put("somato", p, s);
+          else put("parietal", p, s);
+        }
+        const temp = ellipsoidSurface(5200, tc, TEMP.r, {
+          noise: 0.05,
+          keep: (p) => !inEllipsoid(p, hc, HEMI.r, 0.9) && Math.abs(p[0]) > 0.3,
+        });
+        for (let i = 0; i < temp.S.length; i++) {
+          const p = temp.P.slice(i * 3, i * 3 + 3);
+          const isWernicke = side === 1 && p[2] < -0.18 && p[2] > -0.56 && p[1] > -0.04;
+          put(isWernicke ? "wernicke" : "temporal", p, temp.S[i]);
+        }
+      }
+
+      for (const k of ["frontal", "parietal", "temporal", "occipital"]) addStructure("brain", k, buckets[k], { size: 0.024, opacity: 0.75, bilateral: true });
+      addStructure("brain", "motor", buckets.motor, { size: 0.025, opacity: 0.85, bilateral: true });
+      addStructure("brain", "somato", buckets.somato, { size: 0.025, opacity: 0.85, bilateral: true });
+      addStructure("brain", "broca", buckets.broca, { size: 0.027, opacity: 0.95 });
+      addStructure("brain", "wernicke", buckets.wernicke, { size: 0.027, opacity: 0.95 });
+      addStructure("brain", "insula", both(ellipsoidSurface(900, [0.37, 0.12, 0.06], [0.035, 0.15, 0.24], { noise: 0.03, keep: (p) => p[0] > 0.36 })), { size: 0.027, opacity: 0.95, bilateral: true });
+
+      // Lateral ventricle centreline (left side; mirrored for the right)
+      const lvCurve = (t) => {
+        if (t < 0.6) {
+          const s = t / 0.6;
+          return [0.11 + 0.05 * s, 0.27 + 0.05 * Math.sin(Math.PI * s), 0.42 - 0.87 * s];
+        }
+        const s = (t - 0.6) / 0.4;
+        return [0.16 + 0.15 * s, 0.32 - 0.42 * Math.sin(Math.min(1, s * 1.5) * Math.PI / 2), -0.45 + 0.58 * Math.pow(s, 1.25)];
+      };
+      const lvRadius = (t) => (t < 0.15 ? 0.055 : t < 0.6 ? 0.042 : 0.042 - 0.018 * ((t - 0.6) / 0.4));
+
+      addStructure("brain", "cc", (() => {
+        const P = [], S = [];
+        for (let i = 0; i < 4200; i++) {
+          const t = rnd();
+          const z = 0.44 - 0.92 * t;
+          // Genu curls down at the front; splenium is thickened at the back
+          const y = 0.38 + 0.1 * Math.sin(Math.PI * t) - (t < 0.08 ? (0.08 - t) * 1.6 : 0);
+          const w = 0.42 * Math.pow(Math.sin(Math.PI * Math.min(0.97, t * 0.94 + 0.03)), 0.6) + 0.05;
+          const thick = t > 0.82 ? 0.065 : t < 0.12 ? 0.05 : 0.032;
+          P.push((rnd() * 2 - 1) * w, y + (rnd() - 0.5) * thick, z);
+          S.push(0.65 + 0.35 * rnd());
+        }
+        return { P, S };
+      })(), { size: 0.022, opacity: 0.6 });
+
+      addStructure("brain", "lv", both(tube(2600, lvCurve, lvRadius, { fill: 0.3 })), { size: 0.025, opacity: 0.9, bilateral: true });
+      addStructure("brain", "v3", ellipsoidVolume(700, [0, 0.07, -0.1], [0.016, 0.12, 0.15]), { size: 0.025, opacity: 0.95 });
+      addStructure("brain", "v4", merge(
+        tube(350, (t) => [0, 0.0 - 0.3 * t, -0.24 - 0.04 * t], () => 0.014, { fill: 0.5 }),
+        ellipsoidVolume(800, [0, -0.43, -0.3], [0.1, 0.12, 0.028]),
+      ), { size: 0.025, opacity: 0.95, labelAt: [0, -0.43, -0.32] });
+
+      addStructure("brain", "thalamus", both(ellipsoidVolume(1400, [0.11, 0.12, -0.1], [0.085, 0.085, 0.16])), { size: 0.027, opacity: 0.9, bilateral: true });
+      addStructure("brain", "hypothalamus", ellipsoidVolume(700, [0, -0.03, 0.09], [0.065, 0.06, 0.08]), { size: 0.027, opacity: 0.95 });
+      addStructure("brain", "pituitary", merge(
+        ellipsoidVolume(600, [0, -0.21, 0.2], [0.05, 0.035, 0.045]),
+        tube(140, (t) => [0, -0.07 - 0.11 * t, 0.12 + 0.07 * t], () => 0.012, { fill: 0.4 }),
+      ), { size: 0.027, opacity: 1, labelAt: [0, -0.22, 0.2] });
+      addStructure("brain", "pineal", ellipsoidVolume(260, [0, 0.12, -0.33], [0.024, 0.02, 0.034]), { size: 0.03, opacity: 1 });
+      addStructure("brain", "chiasm", merge(
+        both(tube(500, (t) => [0.05 + 0.18 * t, -0.11, 0.3 + 0.32 * t], () => 0.02, { fill: 0.3 })), // optic nerves
+        both(tube(420, (t) => [0.05 + 0.13 * t, -0.11 + 0.1 * t, 0.3 - 0.27 * t], () => 0.017, { fill: 0.3 })), // optic tracts
+        ellipsoidVolume(180, [0, -0.11, 0.3], [0.06, 0.015, 0.03]),
+      ), { size: 0.022, opacity: 0.85, labelAt: [0, -0.12, 0.33] });
+
+      addStructure("brain", "caudate", both(tube(1800, (t) => {
+        const q = lvCurve(t * 0.78);
+        return [q[0] + 0.07, q[1] + 0.04, q[2]];
+      }, (t) => 0.075 * (1 - t) + 0.016, { fill: 0.6 })), { size: 0.026, opacity: 0.9, bilateral: true });
+      addStructure("brain", "putamen", both(ellipsoidVolume(1200, [0.3, 0.1, 0.06], [0.055, 0.12, 0.18])), { size: 0.026, opacity: 0.9, bilateral: true });
+      addStructure("brain", "gp", both(ellipsoidVolume(700, [0.225, 0.08, 0.03], [0.038, 0.08, 0.11])), { size: 0.026, opacity: 0.95, bilateral: true });
+      addStructure("brain", "hippocampus", both(tube(1200, (t) => [
+        0.3 - 0.1 * t, -0.13 + 0.12 * Math.pow(t, 1.6), 0.13 - 0.5 * t,
+      ], (t) => 0.045 - 0.018 * t, { fill: 0.7 })), { size: 0.027, opacity: 0.95, bilateral: true });
+      addStructure("brain", "amygdala", both(ellipsoidVolume(500, [0.3, -0.13, 0.22], [0.05, 0.045, 0.05])), { size: 0.03, opacity: 1, bilateral: true });
+
+      addStructure("brain", "midbrain", ellipsoidSurface(1300, [0, -0.11, -0.18], [0.15, 0.13, 0.13]), { size: 0.026, opacity: 0.85 });
+      addStructure("brain", "pons", ellipsoidSurface(1700, [0, -0.35, -0.08], [0.19, 0.16, 0.16]), { size: 0.026, opacity: 0.85 });
+      addStructure("brain", "medulla", ellipsoidSurface(1200, [0, -0.63, -0.15], [0.12, 0.18, 0.11]), { size: 0.026, opacity: 0.85 });
+      addStructure("brain", "cord", tube(1400, (t) => [0, -0.8 - 0.6 * t, -0.17 - 0.06 * t], () => 0.075, { fill: 0.15 }), { size: 0.025, opacity: 0.8, labelAt: [0, -1.2, -0.21] });
+      addStructure("brain", "cerebellum", ellipsoidSurface(9000, [0, -0.42, -0.72], [0.56, 0.27, 0.36], {
+        folia: 55,
+        keep: (p) => !(Math.abs(p[0]) < 0.14 && p[2] > -0.5), // notch for the brainstem
+      }), { size: 0.024, opacity: 0.8, labelAt: [0.38, -0.45, -0.78] });
+
+      addFrame("brain", -1.45, 1.6);
+    }
+
+    /* ================================================================
+       NEURON
+       ================================================================ */
+    const NEURON = {};
+    {
+      const dendriteParts = [], spineParts = [];
+      const primaries = [[-1, 0.25, 0], [-0.8, 0.7, 0.3], [-0.7, -0.7, -0.2], [-0.3, 1, -0.4], [-0.35, -1, 0.45], [-0.9, 0.1, 0.8], [-0.6, 0.2, -0.9]];
+      for (const d of primaries) {
+        const dir = new V3(...d).normalize();
+        tree(dir.clone().multiplyScalar(0.36), dir, 1.05, 0.065, 0, 3, 2, dendriteParts, spineParts);
+      }
+      NEURON.dendrites = addStructure("neuron", "dendrites", merge(...dendriteParts), { size: 0.034, opacity: 0.9, labelAt: [-1.6, 0.9, 0] });
+      addStructure("neuron", "spines", merge(...spineParts), { size: 0.03, opacity: 0.95, labelAt: [-2.2, -0.9, 0.4] });
+      NEURON.soma = addStructure("neuron", "soma", ellipsoidSurface(2600, [0, 0, 0], [0.42, 0.38, 0.38], { noise: 0.015 }), { size: 0.034, opacity: 0.8, labelAt: [0, 0.48, 0] });
+      addStructure("neuron", "nucleus", merge(
+        ellipsoidVolume(1100, [-0.02, 0.03, 0], [0.17, 0.16, 0.16]),
+        ellipsoidVolume(220, [0.02, 0.06, 0.02], [0.05, 0.05, 0.05]),
+      ), { size: 0.03, opacity: 0.9, labelAt: [-0.02, -0.22, 0.2] });
+      NEURON.hillock = addStructure("neuron", "hillock", tube(700, (t) => [0.38 + 0.26 * t, 0, 0], (t) => 0.12 - 0.075 * t, { fill: 0.5 }), { size: 0.034, opacity: 0.95, labelAt: [0.5, -0.25, 0] });
+
+      const AXON_END = 6.2;
+      const axonY = (x) => 0.06 * Math.sin(x * 1.2);
+      NEURON.axonY = axonY;
+      addStructure("neuron", "axon", tube(2600, (t) => { const x = 0.64 + (AXON_END - 0.64) * t; return [x, axonY(x), 0]; }, () => 0.04, { fill: 0.5 }), { size: 0.03, opacity: 0.95, labelAt: [3.25, -0.3, 0] });
+
+      const nodeXs = [], myelinParts = [], nodeParts = [];
+      for (let x = 0.82; x + 0.6 < AXON_END - 0.1; x += 0.69) {
+        const x0 = x, x1 = x + 0.6;
+        myelinParts.push(tube(700, (t) => { const xx = x0 + (x1 - x0) * t; return [xx, axonY(xx), 0]; },
+          (t) => 0.135 * Math.min(1, Math.sin(Math.PI * t) * 3), { fill: 0.15 }));
+        const nx = x1 + 0.045;
+        nodeXs.push(nx);
+        nodeParts.push(tube(90, (t) => { const xx = nx - 0.03 + 0.06 * t; return [xx, axonY(xx), 0]; }, () => 0.055, { fill: 0.2 }));
+      }
+      NEURON.nodeXs = nodeXs;
+      addStructure("neuron", "myelin", merge(...myelinParts), { size: 0.03, opacity: 0.5, labelAt: [1.8, 0.3, 0] });
+      NEURON.nodes = addStructure("neuron", "nodes", merge(...nodeParts), { size: 0.038, opacity: 1, labelAt: [nodeXs[3], 0.24, 0] });
+
+      const boutonCentres = [[6.75, 0.38, 0.18], [6.72, -0.4, -0.16], [6.86, 0, 0]];
+      NEURON.terminal = addStructure("neuron", "terminal", merge(...boutonCentres.map((b) => merge(
+        tube(260, line([AXON_END, axonY(AXON_END), 0], [b[0] - 0.1, b[1], b[2]]), () => 0.028, { fill: 0.5 }),
+        ellipsoidSurface(b[1] === 0 ? 900 : 420, b, b[1] === 0 ? [0.15, 0.16, 0.16] : [0.1, 0.1, 0.1]),
+      ))), { size: 0.032, opacity: 0.9, labelAt: [6.7, 0.62, 0.2] });
+
+      const vesP = [], vesS = [];
+      NEURON.vesicleHomes = [];
+      for (let i = 0; i < 46; i++) {
+        const p = [6.86 + 0.02 + rnd() * 0.09, (rnd() - 0.5) * 0.2, (rnd() - 0.5) * 0.2];
+        NEURON.vesicleHomes.push(p);
+        vesP.push(...p);
+        vesS.push(1);
+      }
+      NEURON.vesicles = addStructure("neuron", "vesicles", { P: vesP, S: vesS }, { size: 0.065, opacity: 1, labelAt: [6.9, -0.28, 0.1] });
+
+      const postSurf = ellipsoidSurface(1600, [7.62, 0, 0], [0.5, 0.5, 0.5], { keep: (p) => p[0] < 7.3 });
+      const recP = [], recS = [];
+      for (let i = 0; i < 160; i++) {
+        const y = (rnd() - 0.5) * 0.24, z = (rnd() - 0.5) * 0.24;
+        recP.push(7.62 - Math.sqrt(Math.max(0, 0.25 - y * y - z * z)), y, z);
+        recS.push(1.3);
+      }
+      NEURON.cleft = addStructure("neuron", "cleft", merge(postSurf, { P: recP, S: recS }), { size: 0.034, opacity: 0.85, labelAt: [7.2, 0.5, 0] });
+
+      const g = SCENES.neuron.group;
+      NEURON.pulse = new THREE.Sprite(new THREE.SpriteMaterial({ map: disc, color: 0x9dffb8, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+      NEURON.pulse.scale.setScalar(0.5);
+      NEURON.pulse.visible = false;
+      g.add(NEURON.pulse);
+
+      const particles = (n, color, size) => {
+        const pos = new Float32Array(n * 3);
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+        const pts = new THREE.Points(geo, new THREE.PointsMaterial({ size, map: disc, color, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+        g.add(pts);
+        return { pos, geo, pts };
+      };
+      NEURON.nt = particles(60, 0xffe066, 0.04);
+      NEURON.ntSeed = Array.from({ length: 60 }, () => [(rnd() - 0.5) * 0.2, (rnd() - 0.5) * 0.2, rnd()]);
+      NEURON.ca = particles(30, 0x7df9ff, 0.035);
+      NEURON.caSeed = Array.from({ length: 30 }, () => { const a = rnd() * Math.PI * 2; return [Math.cos(a), Math.sin(a), rnd()]; });
+    }
+
+    /* ================================================================
+       HEART — chambers are modelled apex-down, then tilted into place
+       ================================================================ */
+    const HEART = {};
+    {
+      const sc = SCENES.heart;
+      const core = new THREE.Group();
+      core.rotation.set(-0.3, 0, 0.55); // apex points left, anterior and down
+      sc.group.add(core);
+      core.updateMatrix();
+      const T = (p) => new V3(...p).applyMatrix4(core.matrix).toArray();
+      HEART.core = core;
+
+      const LV = { c: [0.12, -0.22, -0.04], r: [0.33, 0.56, 0.33] };
+      HEART.lv = addStructure("heart", "lv", ellipsoidSurface(3400, LV.c, LV.r, { taper: 0.45, noise: 0.008 }), { size: 0.024, opacity: 0.8, parent: core });
+      HEART.rv = addStructure("heart", "rv", ellipsoidSurface(2600, [-0.16, -0.12, 0.18], [0.32, 0.44, 0.22], {
+        taper: 0.35, keep: (p) => !inEllipsoid(p, LV.c, LV.r, 0.95),
+      }), { size: 0.024, opacity: 0.8, parent: core });
+      HEART.septum = addStructure("heart", "septum", ellipsoidVolume(1000, [-0.02, -0.14, 0.07], [0.045, 0.42, 0.2]), { size: 0.022, opacity: 0.7, parent: core });
+      HEART.ra = addStructure("heart", "ra", merge(
+        ellipsoidSurface(1900, [-0.38, 0.26, 0.02], [0.22, 0.22, 0.22]),
+        ellipsoidSurface(320, [-0.28, 0.38, 0.22], [0.09, 0.06, 0.07]), // right auricle
+      ), { size: 0.024, opacity: 0.8, parent: core, labelAt: [-0.45, 0.3, 0.1] });
+      HEART.la = addStructure("heart", "la", merge(
+        ellipsoidSurface(1900, [0.1, 0.32, -0.26], [0.27, 0.17, 0.19]),
+        ellipsoidSurface(300, [0.34, 0.36, -0.02], [0.08, 0.05, 0.08]), // left auricle
+      ), { size: 0.024, opacity: 0.8, parent: core });
+      addStructure("heart", "peri", ellipsoidSurface(2600, [-0.02, -0.04, 0], [0.8, 0.94, 0.64]), { size: 0.02, opacity: 0.28, parent: core, labelAt: [0.55, -0.55, 0.3] });
+
+      const VALVES = {
+        tricuspid: { c: [-0.22, 0.1, 0.08], n: [-0.25, 1, 0.15], R: 0.13, k: 3 },
+        mitral: { c: [0.1, 0.1, -0.1], n: [0.1, 1, -0.25], R: 0.12, k: 2 },
+        avalve: { c: [-0.05, 0.2, 0.0], n: [0, 1, 0.1], R: 0.085, k: 3 },
+        pvalve: { c: [0.07, 0.3, 0.24], n: [0.1, 1, 0.35], R: 0.08, k: 3 },
+      };
+      for (const [id, v] of Object.entries(VALVES)) HEART[id] = addStructure("heart", id, valve(700, v.c, v.n, v.R, v.k), { size: 0.026, opacity: 1, parent: core });
+
+      // Coronary arteries run over the surface
+      const rcaPath = crv([[-0.1, 0.2, 0.08], [-0.3, 0.13, 0.26], [-0.5, 0.0, 0.16], [-0.53, -0.05, -0.12], [-0.25, -0.08, -0.34], [-0.02, -0.12, -0.31], [0.02, -0.45, -0.29], [0.06, -0.7, -0.15]]);
+      const marginal = crv([[-0.48, 0.02, 0.18], [-0.42, -0.3, 0.2], [-0.25, -0.55, 0.18]]);
+      addStructure("heart", "rca", merge(tube(900, rcaPath, () => 0.024, { fill: 0.3 }), tube(260, marginal, () => 0.016)), { size: 0.024, opacity: 1, parent: core });
+      const lad = crv([[0.0, 0.2, 0.05], [0.12, 0.2, 0.15], [0.04, 0.0, 0.37], [0.08, -0.35, 0.35], [0.14, -0.72, 0.14]]);
+      const lcx = crv([[0.12, 0.2, 0.15], [0.36, 0.13, 0.07], [0.46, 0.02, -0.15], [0.3, -0.05, -0.37]]);
+      const diag = crv([[0.06, -0.08, 0.37], [0.25, -0.22, 0.3], [0.36, -0.36, 0.2]]);
+      addStructure("heart", "lca", merge(tube(800, lad, () => 0.024, { fill: 0.3 }), tube(500, lcx, () => 0.022, { fill: 0.3 }), tube(220, diag, () => 0.015)), { size: 0.024, opacity: 1, parent: core, labelAt: [0.1, -0.3, 0.4] });
+
+      // Conduction system
+      HEART.sa = addStructure("heart", "sa", ellipsoidVolume(220, [-0.36, 0.44, 0.12], [0.045, 0.028, 0.028]), { size: 0.03, opacity: 1, parent: core });
+      HEART.av = addStructure("heart", "av", ellipsoidVolume(200, [-0.1, 0.08, -0.05], [0.04, 0.028, 0.028]), { size: 0.03, opacity: 1, parent: core });
+      const his = [];
+      his.push(tube(160, line([-0.1, 0.08, -0.05], [-0.03, -0.02, 0.05]), () => 0.018));
+      const rbb = crv([[-0.03, -0.02, 0.05], [-0.07, -0.3, 0.12], [-0.15, -0.55, 0.2]]);
+      const lbb = crv([[-0.03, -0.02, 0.05], [0.03, -0.3, 0.03], [0.12, -0.68, 0.0]]);
+      his.push(tube(300, rbb, () => 0.015), tube(320, lbb, () => 0.017));
+      for (let i = 0; i < 16; i++) {
+        const fromLeft = i % 2 === 0;
+        const s = fromLeft ? lbb(0.75 + rnd() * 0.25) : rbb(0.7 + rnd() * 0.3);
+        const e = [s[0] + (fromLeft ? 0.15 : -0.15) * (0.4 + rnd()), s[1] + 0.1 + rnd() * 0.35, s[2] + (rnd() - 0.5) * 0.3];
+        his.push(tube(70, line(s, e), () => 0.009));
+      }
+      HEART.his = addStructure("heart", "his", merge(...his), { size: 0.024, opacity: 1, parent: core, labelAt: [0.05, -0.45, 0.06] });
+      HEART.hisPath = [[-0.36, 0.44, 0.12], [-0.1, 0.08, -0.05], [-0.03, -0.02, 0.05], [0.12, -0.68, 0.0]];
+
+      // Great vessels stay upright: build them from the tilted attachment points
+      const aRoot = T(VALVES.avalve.c), pRoot = T(VALVES.pvalve.c);
+      const aorta = crv([aRoot, [aRoot[0] - 0.02, aRoot[1] + 0.25, aRoot[2] + 0.04], [aRoot[0] + 0.02, aRoot[1] + 0.52, aRoot[2]], [0.16, aRoot[1] + 0.68, -0.16], [0.31, aRoot[1] + 0.56, -0.4], [0.33, aRoot[1] + 0.2, -0.46], [0.33, -0.6, -0.46], [0.33, -1.0, -0.43]]);
+      const archBranches = [0.32, 0.4, 0.48].map((t, i) => {
+        const s = aorta(t);
+        return tube(220, line(s, [s[0] + (i - 1) * 0.08, s[1] + 0.32, s[2] + 0.02]), () => 0.032 - i * 0.003, { fill: 0.3 });
+      });
+      addStructure("heart", "aorta", merge(tube(2400, aorta, () => 0.085, { fill: 0.25 }), ...archBranches), { size: 0.024, opacity: 0.85 });
+      const bif = [pRoot[0] + 0.03, pRoot[1] + 0.36, pRoot[2] - 0.22];
+      addStructure("heart", "pa", merge(
+        tube(900, crv([pRoot, [pRoot[0] + 0.05, pRoot[1] + 0.2, pRoot[2] - 0.05], bif]), () => 0.08, { fill: 0.25 }),
+        tube(700, crv([bif, [-0.2, bif[1] - 0.02, bif[2] - 0.08], [-0.65, bif[1] - 0.06, bif[2] - 0.05]]), () => 0.055, { fill: 0.25 }),
+        tube(600, crv([bif, [0.35, bif[1] + 0.02, bif[2] - 0.1], [0.65, bif[1] - 0.04, bif[2] - 0.12]]), () => 0.05, { fill: 0.25 }),
+      ), { size: 0.024, opacity: 0.85, labelAt: [pRoot[0] + 0.05, pRoot[1] + 0.2, pRoot[2]] });
+      const svcBase = T([-0.42, 0.44, 0.02]), ivcBase = T([-0.44, 0.08, -0.04]);
+      addStructure("heart", "venae", merge(
+        tube(800, line(svcBase, [svcBase[0], 1.15, svcBase[2]]), () => 0.075, { fill: 0.25 }),
+        tube(800, line(ivcBase, [ivcBase[0], -1.0, ivcBase[2]]), () => 0.085, { fill: 0.25 }),
+      ), { size: 0.024, opacity: 0.85, labelAt: [svcBase[0], 0.95, svcBase[2]] });
+      const pvs = [];
+      for (const [dx, dy] of [[0.24, 0.07], [0.24, -0.07], [-0.24, 0.07], [-0.24, -0.07]]) {
+        const s = T([0.1 + dx * 0.9, 0.32 + dy, -0.32]);
+        pvs.push(tube(260, line(s, [s[0] + Math.sign(dx) * 0.38, s[1] + dy * 0.6, s[2] - 0.05]), () => 0.038, { fill: 0.3 }));
+      }
+      addStructure("heart", "pveins", merge(...pvs), { size: 0.024, opacity: 0.9 });
+
+      HEART.pulse = new THREE.Sprite(new THREE.SpriteMaterial({ map: disc, color: 0xb2ff59, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+      HEART.pulse.scale.setScalar(0.22);
+      HEART.pulse.visible = false;
+      core.add(HEART.pulse);
+      addFrame("heart", -1.15, 1.3);
+    }
+
+    /* ================================================================
+       LUNGS
+       ================================================================ */
+    const LUNGS = {};
+    {
+      const R = { c: [-0.5, 0.0, 0.0], r: [0.4, 0.86, 0.46] };
+      const L = { c: [0.52, -0.03, 0.0], r: [0.37, 0.8, 0.43] };
+      const oblique = (z) => 0.4 - 1.278 * (z + 0.45); // oblique fissure: high at the back, low at the front
+      const lobes = { rul: { P: [], S: [] }, rml: { P: [], S: [] }, rll: { P: [], S: [] }, lul: { P: [], S: [] }, lll: { P: [], S: [] } };
+      const put = (k, p, s) => { lobes[k].P.push(...p); lobes[k].S.push(s); };
+      const shade = () => 0.55 + 0.45 * rnd();
+      for (const [lung, side] of [[R, "r"], [L, "l"]]) {
+        const surf = ellipsoidSurface(10000, lung.c, lung.r, { noise: 0.012 });
+        const vol = ellipsoidVolume(3500, lung.c, [lung.r[0] * 0.95, lung.r[1] * 0.95, lung.r[2] * 0.95]);
+        const all = merge(surf, vol);
+        for (let i = 0; i < all.S.length; i++) {
+          const p = all.P.slice(i * 3, i * 3 + 3);
+          const [x, y, z] = p;
+          if (side === "l" && x < 0.44 && y < 0.08 && z > 0.02) continue; // cardiac notch
+          const yo = oblique(z);
+          if (Math.abs(y - yo) < 0.022) continue; // oblique fissure
+          const lower = y < yo;
+          if (side === "r") {
+            if (!lower && Math.abs(y - 0.08) < 0.018) continue; // horizontal fissure
+            put(lower ? "rll" : y < 0.08 ? "rml" : "rul", p, i < surf.S.length ? all.S[i] : shade() * 0.7);
+          } else put(lower ? "lll" : "lul", p, i < surf.S.length ? all.S[i] : shade() * 0.7);
+        }
+      }
+      for (const k of Object.keys(lobes)) LUNGS[k] = addStructure("lungs", k, lobes[k], { size: 0.022, opacity: 0.6 });
+
+      addStructure("lungs", "pleura", merge(
+        ellipsoidSurface(3200, R.c, R.r.map((v) => v * 1.06)),
+        ellipsoidSurface(3000, L.c, L.r.map((v) => v * 1.06)),
+      ), { size: 0.018, opacity: 0.25, labelAt: [-0.92, -0.3, 0.1] });
+
+      // Trachea with cartilage rings
+      const trach = { P: [], S: [] };
+      for (let i = 0; i < 2400; i++) {
+        const y = 0.42 + rnd() * 0.73, a = rnd() * Math.PI * 2;
+        trach.P.push(Math.cos(a) * 0.075, y, Math.sin(a) * 0.075 + 0.02);
+        const ring = 0.5 + 0.5 * Math.sin(y * 95);
+        trach.S.push(Math.sin(a) < -0.6 ? 0.45 : 0.5 + 0.5 * ring); // open posteriorly (trachealis)
+      }
+      LUNGS.trachea = addStructure("lungs", "trachea", trach, { size: 0.022, opacity: 0.95 });
+
+      const bronchi = [];
+      const carina = new V3(0, 0.42, 0.01);
+      const rMain = new V3(-0.3, 0.26, -0.02), lMain = new V3(0.36, 0.2, -0.02);
+      bronchi.push(tube(500, line(carina.toArray(), rMain.toArray()), () => 0.055, { fill: 0.3 }));
+      bronchi.push(tube(600, line(carina.toArray(), lMain.toArray()), () => 0.047, { fill: 0.3 }));
+      for (const [from, d] of [[rMain, [-0.35, 0.85, 0.05]], [rMain, [-0.2, -0.3, 0.85]], [rMain, [-0.25, -1, -0.35]], [lMain, [0.3, 0.85, 0.12]], [lMain, [0.2, -0.4, 0.8]], [lMain, [0.25, -1, -0.35]]]) {
+        tree(from.clone(), new V3(...d).normalize(), 0.34, 0.032, 0, 4, 2, bronchi);
+      }
+      LUNGS.bronchi = addStructure("lungs", "bronchi", merge(...bronchi), { size: 0.02, opacity: 0.9, labelAt: [0.3, 0.25, 0.05] });
+
+      // Arteries follow the airways (blue); veins drain between segments (red)
+      const arteries = [], veins = [];
+      for (const [x, s] of [[-0.24, -1], [0.28, 1]]) {
+        for (const d of [[0.3 * s, 0.85, 0.15], [0.25 * s, -0.3, 0.85], [0.3 * s, -1, -0.3]]) tree(new V3(x, 0.32, 0.08), new V3(...d).normalize(), 0.3, 0.026, 0, 3, 2, arteries);
+        for (const d of [[0.35 * s, 0.6, -0.4], [0.3 * s, -0.7, 0.4], [0.35 * s, -0.9, -0.5]]) tree(new V3(x * 0.8, 0.12, -0.08), new V3(...d).normalize(), 0.3, 0.024, 0, 3, 2, veins);
+      }
+      LUNGS.pvessels = addStructure("lungs", "pvessels", merge(tint(merge(...arteries), "#4f7dff"), tint(merge(...veins), "#ff5a6e")), { size: 0.02, opacity: 0.85, labelAt: [-0.3, 0.05, 0.2] });
+
+      const dia = { P: [], S: [] };
+      const domeY = (x, z) => -0.86 + 0.24 * Math.exp(-((x + 0.48) ** 2 + z * z) / 0.17) + 0.2 * Math.exp(-((x - 0.5) ** 2 + z * z) / 0.16);
+      for (let i = 0; i < 5200; i++) {
+        const x = (rnd() * 2 - 1) * 1.0, z = (rnd() * 2 - 1) * 0.52;
+        if ((x / 1.0) ** 2 + (z / 0.52) ** 2 > 1) continue;
+        const y = domeY(x, z);
+        dia.P.push(x, y, z);
+        dia.S.push(0.55 + 0.45 * clamp01((y + 0.9) / 0.3));
+      }
+      LUNGS.diaphragm = addStructure("lungs", "diaphragm", dia, { size: 0.02, opacity: 0.75, labelAt: [0, -0.86, 0.45] });
+      addFrame("lungs", -1.2, 1.4);
+    }
+
+    /* ================================================================
+       KIDNEY (left kidney; hilum faces the midline, i.e. −x)
+       ================================================================ */
+    {
+      const KR = [0.45, 0.78, 0.3];
+      // Bean shape: push the medial side in around the hilum
+      const bean = (d, scale) => {
+        const p = [KR[0] * d[0] * scale, KR[1] * d[1] * scale, KR[2] * d[2] * scale];
+        if (d[0] < -0.3) p[0] += 0.26 * scale * Math.exp(-((d[1] / 0.34) ** 2)) * ((-d[0] - 0.3) / 0.7);
+        return p;
+      };
+      const sinus = (p) => p[0] < -0.14 && Math.abs(p[1]) < 0.3; // renal sinus stays open
+      const shell = (n, s0, s1, keepSinus) => {
+        const P = [], S = [];
+        while (P.length / 3 < n) {
+          const d = randDir();
+          const s = lerp(s0, s1, rnd());
+          const p = bean(d, s);
+          if (!keepSinus && sinus(p)) continue;
+          P.push(...p);
+          S.push(0.6 + 0.4 * ((s - s0) / Math.max(1e-6, s1 - s0)));
+        }
+        return { P, S };
+      };
+      addStructure("kidney", "capsule", shell(3400, 1.03, 1.035, false), { size: 0.02, opacity: 0.4, labelAt: [0.42, 0.3, 0.1] });
+      addStructure("kidney", "cortex", shell(7000, 0.82, 1.0, false), { size: 0.022, opacity: 0.6, labelAt: [0.3, -0.5, 0.15] });
+
+      const pyramids = [], cups = [], majors = [];
+      const pelvisC = [-0.22, -0.02, 0];
+      for (let k = 0; k < 9; k++) {
+        const th = (-150 + (300 * k) / 8) * (Math.PI / 180);
+        const base = [Math.cos(th) * KR[0] * 0.78, Math.sin(th) * KR[1] * 0.78, 0];
+        const apex = [Math.cos(th) * 0.18 - 0.08, Math.sin(th) * 0.34, 0];
+        pyramids.push(tube(900, line(base, apex), (t) => 0.13 * (1 - t) + 0.02, { fill: 1 }));
+        cups.push(ellipsoidSurface(160, apex, [0.05, 0.05, 0.05], { keep: (p) => (p[0] - apex[0]) * Math.cos(th) + (p[1] - apex[1]) * Math.sin(th) < 0.01 }));
+        majors.push(tube(160, line(apex, [lerp(apex[0], pelvisC[0], 0.6), lerp(apex[1], pelvisC[1], 0.6), 0]), () => 0.022));
+      }
+      addStructure("kidney", "rmedulla", merge(...pyramids), { size: 0.022, opacity: 0.85, labelAt: [0.25, 0.32, 0.1] });
+      addStructure("kidney", "calyces", merge(...cups, ...majors, ellipsoidVolume(700, pelvisC, [0.11, 0.17, 0.08])), { size: 0.024, opacity: 0.95, labelAt: [-0.22, 0.12, 0.1] });
+      addStructure("kidney", "ureter", tube(1400, crv([[-0.3, -0.12, 0], [-0.42, -0.55, 0.04], [-0.4, -1.1, 0.08], [-0.36, -1.65, 0.1]]), () => 0.035, { fill: 0.3 }), { size: 0.024, opacity: 0.95, labelAt: [-0.4, -1.2, 0.1] });
+
+      // Arteries branch between pyramids and arc along the corticomedullary junction
+      const artParts = [tube(900, line([-0.22, 0.05, -0.06], [-1.05, 0.12, -0.08]), () => 0.045, { fill: 0.3 })];
+      const veinParts = [tube(1000, line([-0.22, -0.03, 0.07], [-1.05, 0.0, 0.12]), () => 0.06, { fill: 0.3 })];
+      for (let k = 0; k < 8; k++) {
+        const th = (-131 + (262 * k) / 7) * (Math.PI / 180);
+        const end = [Math.cos(th) * KR[0] * 0.8, Math.sin(th) * KR[1] * 0.8, 0];
+        artParts.push(tube(220, crv([[-0.22, 0.05, -0.06], [Math.cos(th) * 0.18, Math.sin(th) * 0.3, -0.04], end]), () => 0.014));
+        veinParts.push(tube(180, crv([[-0.22, -0.03, 0.07], [Math.cos(th) * 0.2, Math.sin(th) * 0.3, 0.06], [end[0] * 0.95, end[1] * 0.95, 0.03]]), () => 0.012));
+        const a0 = th - 0.18, a1 = th + 0.18; // arcuate arc
+        artParts.push(tube(120, (t) => { const a = lerp(a0, a1, t); return [Math.cos(a) * KR[0] * 0.8, Math.sin(a) * KR[1] * 0.8, -0.02]; }, () => 0.01));
+      }
+      addStructure("kidney", "rartery", merge(...artParts), { size: 0.022, opacity: 0.95, labelAt: [-0.85, 0.2, -0.08] });
+      addStructure("kidney", "rvein", merge(...veinParts), { size: 0.022, opacity: 0.9, labelAt: [-0.85, -0.08, 0.14] });
+      addStructure("kidney", "adrenal", ellipsoidVolume(1400, [-0.1, 0.8, 0.02], [0.27, 0.17, 0.07], (p) => (p[0] - 0.05) ** 2 + (p[1] - 0.58) ** 2 > 0.23 ** 2), { size: 0.024, opacity: 0.95 });
+      addFrame("kidney", -1.75, 1.3);
+    }
+
+    /* ================================================================
+       NEPHRON
+       ================================================================ */
+    const NEPH = {};
+    {
+      const G = [0, 0.5, 0];
+      const glom = [];
+      for (let k = 0; k < 11; k++) {
+        const pts = [];
+        for (let j = 0; j < 6; j++) { const d = randDir(); const r = 0.12 + rnd() * 0.16; pts.push([G[0] + d[0] * r, G[1] + d[1] * r, G[2] + d[2] * r]); }
+        glom.push(tube(240, crv(pts), () => 0.028, { fill: 0.4 }));
+      }
+      NEPH.glom = addStructure("nephron", "glom", merge(...glom), { size: 0.03, opacity: 0.95, labelAt: [0, 0.5, 0.3] });
+      const vascPole = new V3(-0.6, 0.8, 0).normalize(), urinPole = new V3(1, -0.2, 0).normalize();
+      NEPH.bowman = addStructure("nephron", "bowman", ellipsoidSurface(1800, G, [0.4, 0.4, 0.4], {
+        keep: (p, d) => new V3(...d).dot(vascPole) < 0.86 && new V3(...d).dot(urinPole) < 0.92,
+      }), { size: 0.026, opacity: 0.55, labelAt: [-0.3, 0.15, 0.2] });
+
+      NEPH.paths = {
+        pct: crv([[0.4, 0.42, 0], [0.85, 0.7, 0.15], [1.25, 0.45, -0.1], [0.95, 0.05, 0.12], [1.35, -0.25, -0.05], [1.05, -0.55, 0.1], [1.4, -0.85, 0]]),
+        desc: crv([[1.4, -0.85, 0], [1.4, -2.0, 0.02], [1.42, -3.2, 0], [1.55, -3.42, 0], [1.7, -3.2, 0], [1.72, -2.4, 0]]),
+        tal: crv([[1.72, -2.4, 0], [1.74, -1.2, 0], [1.7, -0.2, 0.05], [1.1, 0.9, 0.1], [0.2, 1.02, 0.04]]),
+        dct: crv([[0.2, 1.02, 0.04], [0.7, 1.45, -0.1], [1.3, 1.25, 0.15], [1.8, 1.6, -0.05], [2.4, 1.5, 0]]),
+        cd: crv([[2.4, 1.5, 0], [2.65, 1.4, 0], [2.7, 0.0, 0], [2.72, -1.8, 0], [2.75, -3.6, 0]]),
+      };
+      const P = NEPH.paths;
+      NEPH.pct = addStructure("nephron", "pct", tube(tubeLen(P.pct, 900), P.pct, () => 0.085, { fill: 0.35 }), { size: 0.028, opacity: 0.9, labelAt: [1.3, 0.55, 0] });
+      NEPH.loopthin = addStructure("nephron", "loopthin", tube(tubeLen(P.desc, 700), P.desc, () => 0.042, { fill: 0.4 }), { size: 0.028, opacity: 0.95, labelAt: [1.2, -2.3, 0] });
+      NEPH.tal = addStructure("nephron", "tal", tube(tubeLen(P.tal, 800), P.tal, () => 0.065, { fill: 0.35 }), { size: 0.028, opacity: 0.95, labelAt: [1.95, -1.4, 0] });
+      NEPH.dct = addStructure("nephron", "dct", tube(tubeLen(P.dct, 800), P.dct, () => 0.065, { fill: 0.35 }), { size: 0.028, opacity: 0.95, labelAt: [1.3, 1.5, 0.1] });
+      NEPH.cd = addStructure("nephron", "cd", tube(tubeLen(P.cd, 900), P.cd, () => 0.1, { fill: 0.3 }), { size: 0.028, opacity: 0.9, labelAt: [3.0, -1.0, 0] });
+      NEPH.jga = addStructure("nephron", "jga", ellipsoidVolume(320, [0.1, 0.96, 0.03], [0.13, 0.07, 0.07]), { size: 0.032, opacity: 1, labelAt: [0.05, 1.12, 0.05] });
+      addStructure("nephron", "arterioles", merge(
+        tube(700, crv([[-1.6, 1.6, 0], [-0.9, 1.1, 0], [-0.32, 0.8, 0.02]]), () => 0.07, { fill: 0.35 }),
+        tube(600, crv([[-0.22, 0.86, 0.08], [-0.8, 1.3, 0.25], [-1.4, 1.8, 0.35]]), () => 0.05, { fill: 0.35 }),
+      ), { size: 0.028, opacity: 0.9, labelAt: [-1.1, 1.25, 0.1] });
+      const ptc = [];
+      for (let k = 0; k < 14; k++) {
+        const c = [0.4 + rnd() * 1.8, -0.7 + rnd() * 2.3, (rnd() - 0.5) * 0.6];
+        const pts = [];
+        for (let j = 0; j < 5; j++) pts.push([c[0] + (rnd() - 0.5) * 0.6, c[1] + (rnd() - 0.5) * 0.6, c[2] + (rnd() - 0.5) * 0.4]);
+        ptc.push(tube(180, crv(pts), () => 0.018));
+      }
+      for (const x of [1.22, 1.9]) ptc.push(tube(600, crv([[x, -0.6, 0.18], [x, -3.0, 0.18], [x + 0.12, -3.25, 0.18], [x + 0.24, -3.0, 0.18], [x + 0.24, -0.6, 0.18]]), () => 0.016));
+      addStructure("nephron", "ptc", merge(...ptc), { size: 0.022, opacity: 0.6, labelAt: [2.05, 0.2, 0.3] });
+
+      NEPH.drop = new THREE.Sprite(new THREE.SpriteMaterial({ map: disc, color: 0xfff59d, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+      NEPH.drop.scale.setScalar(0.4);
+      NEPH.drop.visible = false;
+      SCENES.nephron.group.add(NEPH.drop);
+    }
+
+    // Centroids and x-extent in world space, for camera moves and the cut-away
+    for (const sc of Object.values(SCENES)) sc.group.updateMatrixWorld(true);
+    for (const s of structures) {
+      const m = s.points.parent.matrixWorld;
+      s.centroidWorld = s.centroid.clone().applyMatrix4(m);
+      const sc = SCENES[s.scene];
+      const v = new V3();
+      for (let i = 0; i < s.target.length; i += 21) {
+        v.set(s.target[i], s.target[i + 1], s.target[i + 2]).applyMatrix4(m);
+        sc.minX = Math.min(sc.minX ?? Infinity, v.x);
+        sc.maxX = Math.max(sc.maxX ?? -Infinity, v.x);
+      }
+    }
+    for (const sc of Object.values(SCENES)) if (sc.midX === undefined) sc.midX = (sc.minX + sc.maxX) / 2;
+
+    /* ================================================================
+       Charts (action potential, ECG, breathing, tubular fluid)
+       ================================================================ */
+
+    const chartEl = document.getElementById("chart");
+    const chartCanvas = document.getElementById("chartCanvas");
+    const cx2d = chartCanvas.getContext("2d");
+    const gauss = (x, m, w) => Math.exp(-(((x - m) / w) ** 2));
+
+    function drawChart(ch, progress) {
+      const W = chartCanvas.width, H = chartCanvas.height;
+      const padL = 74, padR = 16, padT = 16, padB = 36;
+      const X = (v) => padL + ((v - ch.x0) / (ch.x1 - ch.x0)) * (W - padL - padR);
+      const Y = (v) => padT + ((ch.y1 - v) / (ch.y1 - ch.y0)) * (H - padT - padB);
+      cx2d.clearRect(0, 0, W, H);
+      cx2d.font = "18px JetBrains Mono, monospace";
+      cx2d.lineWidth = 1;
+      for (const [v, label, note] of ch.ticks) {
+        cx2d.strokeStyle = note ? "rgba(0,255,65,0.35)" : "rgba(255,255,255,0.14)";
+        cx2d.setLineDash(note ? [6, 6] : []);
+        cx2d.beginPath(); cx2d.moveTo(padL, Y(v)); cx2d.lineTo(W - padR, Y(v)); cx2d.stroke();
+        cx2d.fillStyle = "rgba(210,225,255,0.65)";
+        cx2d.fillText(label, 6, Y(v) + 6);
+        if (note) { cx2d.fillStyle = "rgba(0,255,65,0.75)"; cx2d.fillText(note, W - padR - note.length * 11, Y(v) - 6); }
+      }
+      cx2d.setLineDash([]);
+      cx2d.fillStyle = "rgba(210,225,255,0.55)";
+      cx2d.fillText(ch.yUnit, 6, H - 8);
+      cx2d.fillText(ch.xLabel, W - padR - ch.xLabel.length * 11, H - 8);
+      for (const [a, b, text] of ch.segs || []) {
+        cx2d.fillStyle = "rgba(255,255,255,0.08)";
+        cx2d.fillRect(X(a), H - padB + 4, X(b) - X(a) - 2, 4);
+        cx2d.fillStyle = "rgba(210,225,255,0.6)";
+        cx2d.fillText(text, X(a) + 2, H - padB + 26 - 30);
+      }
+      if (progress <= 0) return;
+      const end = ch.x0 + (ch.x1 - ch.x0) * Math.min(1, progress);
+      cx2d.strokeStyle = ch.color;
+      cx2d.lineWidth = 4;
+      cx2d.shadowColor = ch.color;
+      cx2d.shadowBlur = 12;
+      cx2d.beginPath();
+      const step = (ch.x1 - ch.x0) / 400;
+      for (let x = ch.x0; x <= end; x += step) (x === ch.x0 ? cx2d.moveTo : cx2d.lineTo).call(cx2d, X(x), Y(ch.fn(x)));
+      cx2d.stroke();
+      cx2d.shadowBlur = 0;
+      for (const [xv, yv, text, color] of ch.notes || []) {
+        if (end < xv) continue;
+        cx2d.fillStyle = color || "#fff";
+        cx2d.fillText(text, X(xv), Y(yv));
+      }
+    }
+
+    /* ---------------- Animations: one per scene ---------------- */
+
+    const glow = (s, on, k = 1.6) => { s.mat.opacity = on ? 1 : s.baseOpacity; s.mat.size = s.size * (on ? k : 1); };
+    // Scale a point cloud about a pivot in its parent's space
+    const scaleAbout = (s, kx, ky, kz, pivot) => {
+      s.points.scale.set(kx, ky, kz);
+      s.points.position.set(pivot.x * (1 - kx), pivot.y * (1 - ky), pivot.z * (1 - kz));
+    };
+    const pathPoint = (pts, k) => {
+      // Walk a polyline of [x,y,z] points by fraction k
+      const seg = Math.min(pts.length - 2, Math.floor(k * (pts.length - 1)));
+      const f = k * (pts.length - 1) - seg;
+      return pts[seg].map((v, i) => lerp(v, pts[seg + 1][i], f));
+    };
+
+    const ANIMS = {
+      neuron: {
+        button: "⚡ fire action potential", title: "MEMBRANE POTENTIAL · AXON HILLOCK", dur: 6.5,
+        intro: "Press ⚡ fire action potential to watch a signal travel from dendrites to synapse.",
+        chart: {
+          x0: 0, x1: 5, y0: -90, y1: 40, color: "#39ff88", yUnit: "mV", xLabel: "time (ms) →",
+          ticks: [[30, "+30"], [0, "0"], [-55, "−55", "threshold"], [-70, "−70", "rest"]],
+          fn: (ms) => {
+            if (ms < 0.6) return -70;
+            if (ms < 1.3) return -70 + 15 * ((ms - 0.6) / 0.7) + 2 * Math.sin(ms * 18); // summating EPSPs
+            if (ms < 1.6) return -55 + 90 * ((ms - 1.3) / 0.3) ** 1.4; // Na+ rushes in
+            if (ms < 2.5) return 35 - 115 * ((ms - 1.6) / 0.9); // K+ flows out
+            if (ms < 4.2) return -80 + 10 * ((ms - 2.5) / 1.7); // hyperpolarisation, recovery
+            return -70;
+          },
+          notes: [[1.05, 12, "Na⁺ in", "#ffe066"], [2.15, -5, "K⁺ out", "#7df9ff"], [2.55, -86, "hyperpolarised", "#ffffff"]],
+        },
+        progress: (t) => (t - 0.2) / 2.6,
+        steps: [
+          [0.0, "1 · Dendrites receive excitatory inputs. The EPSPs spread to the soma and add up (summation)."],
+          [1.0, "2 · At the axon hillock the potential reaches threshold (≈ −55 mV): voltage-gated Na⁺ channels open and Na⁺ rushes in."],
+          [1.7, "3 · Depolarisation peaks near +35 mV, then K⁺ channels open and K⁺ flows out (repolarisation), briefly overshooting (hyperpolarisation)."],
+          [2.4, "4 · Saltatory conduction: the impulse jumps from one node of Ranvier to the next, regenerating only at the nodes."],
+          [4.3, "5 · At the terminal, voltage-gated Ca²⁺ channels open. Ca²⁺ triggers SNARE-mediated vesicle fusion."],
+          [5.0, "6 · Neurotransmitter crosses the synaptic cleft and binds postsynaptic receptors, starting the next signal."],
+        ],
+        update(t) {
+          const N = NEURON;
+          glow(N.dendrites, t < 1.0);
+          glow(N.soma, t > 0.7 && t < 1.4);
+          glow(N.hillock, t > 1.0 && t < 2.3);
+          glow(N.terminal, t > 4.2 && t < 5.4);
+          const jStart = 2.4, jEnd = 4.2;
+          if (t >= jStart && t < jEnd) {
+            const k = Math.min(N.nodeXs.length - 1, Math.floor(((t - jStart) / (jEnd - jStart)) * N.nodeXs.length));
+            N.pulse.visible = true;
+            N.pulse.position.set(N.nodeXs[k], N.axonY(N.nodeXs[k]), 0);
+            N.pulse.scale.setScalar(0.45 + 0.15 * Math.sin(t * 40));
+            N.nodes.mat.size = N.nodes.size * 1.5;
+          } else if (t >= 1.0 && t < jStart) {
+            N.pulse.visible = true;
+            N.pulse.position.set(0.55, 0, 0);
+            N.pulse.scale.setScalar(0.35 + 0.25 * Math.sin(t * 30));
+          } else {
+            N.pulse.visible = false;
+            N.nodes.mat.size = N.nodes.size;
+          }
+          const caK = clamp01((t - 4.3) / 0.7);
+          N.ca.pts.material.opacity = t > 4.3 && t < 5.6 ? 1 - caK * 0.3 : 0;
+          N.caSeed.forEach(([cx, cy, r], i) => {
+            const rr = 0.32 - 0.22 * caK * (0.5 + r * 0.5);
+            N.ca.pos[i * 3] = 6.86 + cx * rr * 0.5; N.ca.pos[i * 3 + 1] = cy * rr; N.ca.pos[i * 3 + 2] = (r - 0.5) * rr;
+          });
+          N.ca.geo.attributes.position.needsUpdate = true;
+          const dock = clamp01((t - 4.8) / 0.4);
+          const vp = N.vesicles.points.geometry.attributes.position;
+          N.vesicleHomes.forEach((h, i) => { vp.array[i * 3] = h[0] + (7.0 - h[0]) * dock * (i % 3 === 0 ? 1 : 0.3); });
+          vp.needsUpdate = true;
+          const cross = clamp01((t - 5.1) / 0.9);
+          N.nt.pts.material.opacity = t > 5.1 && t < 6.4 ? 1 : 0;
+          N.ntSeed.forEach(([oy, oz, r], i) => {
+            const k = clamp01(cross * 1.3 - r * 0.3);
+            N.nt.pos[i * 3] = 7.01 + 0.11 * k; N.nt.pos[i * 3 + 1] = oy * (1 + k * 0.4); N.nt.pos[i * 3 + 2] = oz * (1 + k * 0.4);
+          });
+          N.nt.geo.attributes.position.needsUpdate = true;
+          glow(N.cleft, t > 5.6 && t < 6.5, 1.5);
+        },
+        end() {
+          const N = NEURON;
+          const vp = N.vesicles.points.geometry.attributes.position;
+          N.vesicleHomes.forEach((h, i) => (vp.array[i * 3] = h[0]));
+          vp.needsUpdate = true;
+          [N.dendrites, N.soma, N.hillock, N.terminal, N.cleft].forEach((s) => glow(s, false));
+          N.pulse.visible = false;
+          N.ca.pts.material.opacity = 0;
+          N.nt.pts.material.opacity = 0;
+        },
+      },
+
+      heart: {
+        button: "▶ heartbeat & ECG", title: "ECG · LEAD II (ONE BEAT, SLOWED ×5)", dur: 4.2,
+        intro: "Press ▶ heartbeat & ECG to follow one beat through the conduction system.",
+        chart: {
+          x0: 0, x1: 800, y0: -0.45, y1: 1.3, color: "#b2ff59", yUnit: "mV", xLabel: "time (ms) →",
+          ticks: [[1, "1.0"], [0, "0", "baseline"]],
+          fn: (ms) => 0.15 * gauss(ms, 140, 28) - 0.12 * gauss(ms, 330, 9) + 1.1 * gauss(ms, 350, 11) - 0.25 * gauss(ms, 372, 10) + 0.3 * gauss(ms, 640, 48),
+          notes: [[120, 0.32, "P", "#ffffff"], [355, 1.18, "QRS", "#ffffff"], [210, -0.2, "PR", "#9fb2cc"], [625, 0.48, "T", "#ffffff"]],
+        },
+        progress: (t) => t / 3.8,
+        steps: [
+          [0.0, "1 · The SA node fires — the natural pacemaker (60–100 /min)."],
+          [0.45, "2 · The impulse spreads across both atria: they depolarise and contract — P wave."],
+          [0.95, "3 · The AV node holds the impulse ~0.1 s so the ventricles can fill — PR segment."],
+          [1.45, "4 · His bundle → bundle branches → Purkinje fibres: the ventricles depolarise — QRS complex."],
+          [1.9, "5 · Systole: mitral & tricuspid valves close (S1, 'lub'); aortic & pulmonary valves open and blood is ejected."],
+          [2.9, "6 · The ventricles repolarise — T wave. Aortic & pulmonary valves close (S2, 'dub') and diastolic filling begins."],
+        ],
+        update(t) {
+          const H = HEART;
+          glow(H.sa, t < 0.6, 1.8);
+          glow(H.av, t > 0.85 && t < 1.55, 1.8);
+          glow(H.his, t > 1.4 && t < 2.0, 1.8);
+          glow(H.ra, t > 0.4 && t < 1.0, 1.15);
+          glow(H.la, t > 0.4 && t < 1.0, 1.15);
+          glow(H.lv, t > 1.85 && t < 2.9, 1.15);
+          glow(H.rv, t > 1.85 && t < 2.9, 1.15);
+          glow(H.tricuspid, t > 1.85 && t < 2.15, 1.8);
+          glow(H.mitral, t > 1.85 && t < 2.15, 1.8);
+          glow(H.avalve, (t > 2.0 && t < 2.25) || (t > 2.9 && t < 3.2), 1.8);
+          glow(H.pvalve, (t > 2.0 && t < 2.25) || (t > 2.9 && t < 3.2), 1.8);
+          const atria = t > 0.45 && t < 1.05 ? 0.93 : 1;
+          const vent = t > 1.9 && t < 2.9 ? 0.9 : 1;
+          heartScale(atria, vent);
+          // Pulse sprite follows the conduction path, pausing at the AV node
+          const p = H.hisPath;
+          let pos = null;
+          if (t < 0.95) pos = pathPoint([p[0], p[1]], t / 0.95);
+          else if (t < 1.45) pos = p[1];
+          else if (t < 1.95) pos = pathPoint([p[1], p[2], p[3]], (t - 1.45) / 0.5);
+          H.pulse.visible = !!pos;
+          if (pos) H.pulse.position.set(...pos);
+        },
+        end() {
+          const H = HEART;
+          ["sa", "av", "his", "ra", "la", "lv", "rv", "tricuspid", "mitral", "avalve", "pvalve"].forEach((k) => glow(H[k], false));
+          H.pulse.visible = false;
+        },
+      },
+
+      lungs: {
+        button: "🌬 breathe", title: "LUNG VOLUME ABOVE FRC (QUIET BREATH)", dur: 5.6,
+        intro: "Press 🌬 breathe to watch one quiet breath and what drives it.",
+        chart: {
+          x0: 0, x1: 5, y0: -100, y1: 650, color: "#4fc3f7", yUnit: "mL", xLabel: "time (s) →",
+          ticks: [[500, "+500", "tidal volume"], [0, "0", "FRC"]],
+          fn: (s) => breathVol(s),
+          notes: [[0.4, 300, "inspiration", "#ff8a65"], [3.0, 300, "passive expiration", "#80deea"]],
+        },
+        progress: (t) => t / 5.2,
+        steps: [
+          [0.0, "1 · Inspiration: the diaphragm contracts and flattens (phrenic nerve, C3–C5) and the external intercostals lift the ribs."],
+          [0.9, "2 · Chest volume rises, alveolar pressure drops below atmospheric, and air flows in — about 500 mL at rest (tidal volume)."],
+          [2.1, "3 · Gas exchange across ~70 m² of alveolar surface: O₂ diffuses into the blood and CO₂ diffuses out."],
+          [3.0, "4 · Quiet expiration is passive: the lungs and chest wall recoil elastically and the diaphragm relaxes upward."],
+        ],
+        update(t) {
+          const v = breathVol(t) / 500;
+          breathe(v);
+          glow(LUNGS.diaphragm, t < 2.0, 1.3);
+        },
+        end() {
+          glow(LUNGS.diaphragm, false);
+          breathe(0);
+        },
+      },
+
+      nephron: {
+        button: "💧 follow the filtrate", title: "TUBULAR FLUID OSMOLALITY (WITH ADH)", dur: 10,
+        intro: "Press 💧 follow the filtrate to trace a drop from glomerulus to collecting duct.",
+        chart: {
+          x0: 0, x1: 1, y0: 0, y1: 1300, color: "#fff59d", yUnit: "mOsm/kg", xLabel: "along the nephron →",
+          ticks: [[1200, "1200"], [300, "300", "plasma"], [100, "100"]],
+          fn: (x) => {
+            if (x < 0.35) return 300;
+            if (x < 0.52) return lerp(300, 1200, (x - 0.35) / 0.17);
+            if (x < 0.6) return lerp(1200, 900, (x - 0.52) / 0.08);
+            if (x < 0.75) return lerp(900, 100, (x - 0.6) / 0.15);
+            if (x < 0.85) return lerp(100, 90, (x - 0.75) / 0.1);
+            return 90 + 1110 * ((x - 0.85) / 0.15) ** 1.5;
+          },
+          segs: [[0.0, 0.08, "G"], [0.08, 0.35, "PCT"], [0.35, 0.6, "loop"], [0.6, 0.75, "TAL"], [0.75, 0.85, "DCT"], [0.85, 1, "CD"]],
+        },
+        progress: (t) => t / 9.4,
+        steps: [
+          [0.0, "1 · Glomerulus: blood pressure pushes plasma through the filtration barrier (~180 L/day, GFR ≈ 125 mL/min). Cells and most protein stay behind."],
+          [0.75, "2 · PCT: ~65% of Na⁺ and water is reabsorbed (isosmotic), plus all glucose and amino acids and most bicarbonate."],
+          [3.3, "3 · Thin descending limb: water leaves into the salty medulla, so the fluid concentrates (up to ~1200 mOsm/kg)."],
+          [5.6, "4 · Thick ascending limb: NKCC2 pumps out Na⁺, K⁺, 2Cl⁻ but no water — the fluid dilutes (~100 mOsm/kg). Loop diuretics act here."],
+          [7.05, "5 · DCT: NCC reabsorbs Na⁺/Cl⁻ (thiazides act here); PTH boosts Ca²⁺ reabsorption. The macula densa signals renin release."],
+          [8.0, "6 · Collecting duct: aldosterone (ENaC) and ADH (aquaporin-2) fine-tune salt and water. With ADH, urine concentrates up to ~1200 mOsm/kg."],
+        ],
+        update(t) {
+          const x = clamp01(t / 9.4);
+          const P = NEPH.paths;
+          const segs = [[0, 0.08, (k) => [lerp(0, 0.4, k), lerp(0.5, 0.42, k), 0]], [0.08, 0.35, P.pct], [0.35, 0.6, P.desc], [0.6, 0.75, P.tal], [0.75, 0.85, P.dct], [0.85, 1, P.cd]];
+          const s = segs.find(([a, b]) => x >= a && x <= b) || segs[segs.length - 1];
+          NEPH.drop.visible = t < 9.7;
+          NEPH.drop.position.set(...s[2](clamp01((x - s[0]) / (s[1] - s[0]))));
+          NEPH.drop.scale.setScalar(0.32 + 0.08 * Math.sin(t * 8));
+          glow(NEPH.glom, x < 0.08);
+          glow(NEPH.bowman, x < 0.1);
+          glow(NEPH.pct, x >= 0.08 && x < 0.35);
+          glow(NEPH.loopthin, x >= 0.35 && x < 0.6);
+          glow(NEPH.tal, x >= 0.6 && x < 0.75);
+          glow(NEPH.jga, x >= 0.73 && x < 0.8, 1.8);
+          glow(NEPH.dct, x >= 0.75 && x < 0.85);
+          glow(NEPH.cd, x >= 0.85);
+        },
+        end() {
+          ["glom", "bowman", "pct", "loopthin", "tal", "jga", "dct", "cd"].forEach((k) => glow(NEPH[k], false));
+          NEPH.drop.visible = false;
+        },
+      },
+    };
+
+    // Lung volume (mL above FRC) for one quiet breath over ~5 s
+    function breathVol(s) {
+      if (s < 2) return 500 * Math.sin((Math.PI / 4) * s) ** 2;
+      if (s < 2.5) return 500;
+      if (s < 5) return 500 * Math.cos((Math.PI / 5) * (s - 2.5)) ** 2;
+      return 0;
+    }
+    const LUNG_PIVOT = new V3(0, 0.45, 0);
+    function breathe(v) {
+      for (const k of ["rul", "rml", "rll", "lul", "lll", "bronchi", "pvessels"]) scaleAbout(LUNGS[k], 1 + 0.035 * v, 1 + 0.08 * v, 1 + 0.035 * v, LUNG_PIVOT);
+      scaleAbout(get("pleura"), 1 + 0.035 * v, 1 + 0.08 * v, 1 + 0.035 * v, LUNG_PIVOT);
+      LUNGS.diaphragm.points.position.set(0, -0.13 * v, 0);
+    }
+    function heartScale(atria, vent) {
+      for (const k of ["ra", "la"]) scaleAbout(HEART[k], atria, atria, atria, HEART[k].centroid);
+      for (const k of ["lv", "rv", "septum"]) scaleAbout(HEART[k], vent, vent, vent, HEART[k].centroid);
+    }
+
+    /* ================================================================
+       UI: system tabs, list, info card, labels, tooltip, tools
+       ================================================================ */
+
+    const $ = (id) => document.getElementById(id);
+    const listEl = $("list"), infoEl = $("info");
+    let mode = "brain";
+    let selected = null;
+    let labelsOn = false;
+    let xray = 0.85;
+    let anim = null; // { def, t }
+    const quiz = { active: false, answer: null, asked: 0, right: 0, done: false };
+
+    const cur = () => SCENES[mode];
+    const inScene = (s) => s.scene === mode;
+
+    function buildList() {
+      const sc = cur();
+      listEl.innerHTML = "";
+      if (sc.groups) {
+        for (const [g, title] of Object.entries(sc.groups)) {
+          const members = structures.filter((s) => inScene(s) && s.meta.group === g);
+          if (!members.length) continue;
+          const h = document.createElement("h3");
+          const cb = document.createElement("input");
+          cb.type = "checkbox";
+          cb.checked = members.some((s) => s.visible);
+          cb.setAttribute("aria-label", `Show ${title.toLowerCase()}`);
+          cb.addEventListener("change", () => { members.forEach((s) => (s.visible = cb.checked)); refresh(); });
+          h.append(cb, title);
+          listEl.appendChild(h);
+          members.forEach((s) => listEl.appendChild(itemFor(s)));
+        }
+      } else {
+        const h = document.createElement("h3");
+        h.textContent = sc.listTitle;
+        listEl.appendChild(h);
+        structures.filter(inScene).forEach((s) => listEl.appendChild(itemFor(s)));
+      }
+    }
+    function itemFor(s) {
+      const b = document.createElement("button");
+      b.className = "item" + (selected === s ? " on" : "");
+      b.innerHTML = `<span class="sw" style="background:${s.meta.color};color:${s.meta.color}"></span>`;
+      b.append(s.meta.name);
+      b.addEventListener("click", () => select(s, true));
+      return b;
+    }
+
+    function showInfo(s) {
+      const m = s.meta, sc = cur();
+      $("iTag").textContent = sc.groups ? sc.groups[m.group] : sc.listTitle;
+      $("iTag").style.color = m.color;
+      $("iName").textContent = m.name;
+      $("iLatin").textContent = m.latin;
+      const fill = (id, arr) => $(id).replaceChildren(...arr.map((t) => { const li = document.createElement("li"); li.textContent = t; return li; }));
+      fill("iFunc", m.func);
+      fill("iClin", m.clin);
+      const noBlood = m.blood === "—";
+      $("iBlood").textContent = m.blood;
+      $("iBlood").classList.toggle("hidden", noBlood);
+      $("iBloodH").classList.toggle("hidden", noBlood);
+      $("iPearl").textContent = m.pearl;
+      infoEl.classList.add("show");
+      document.body.classList.add("infoOpen");
+    }
+
+    function select(s, fly = false) {
+      selected = s;
+      if (s) {
+        showInfo(s);
+        if (fly) flyTo(s.centroidWorld, cur().focus);
+        if (innerWidth <= 860) document.body.classList.remove("listOpen");
+      } else {
+        infoEl.classList.remove("show");
+        document.body.classList.remove("infoOpen");
+      }
+      refresh();
+      buildList();
+    }
+    $("infoClose").addEventListener("click", () => select(null));
+
+    // Opacity, size, visibility and labels for the current scene
+    function refresh() {
+      const sc = cur();
+      const cutV = Number($("cut").value) / 100;
+      const cutX = sc.parent ? 100 : sc.maxX + 0.05 - (sc.maxX + 0.05 - sc.midX) * cutV;
+      clipPlane.constant = cutX;
+      for (const s of structures) {
+        if (!inScene(s)) { s.label.visible = false; continue; }
+        const isShell = (sc.shell || []).includes(s.meta.group);
+        // Inner parts overlap a lot; a lighter touch keeps additive glow from washing out to white
+        let op = s.baseOpacity * (isShell ? xray : sc.shell ? 0.7 : 1);
+        if (quiz.active) op = s === quiz.answer ? 1 : op * 0.12;
+        else if (selected) op = s === selected ? Math.max(0.95, op) : op * 0.2;
+        s.mat.opacity = op;
+        s.mat.size = s.size * (selected === s || quiz.answer === s ? 1.45 : 1);
+        s.points.visible = s.visible;
+        s.label.visible = labelsOn && s.visible && s.centroidWorld.x <= cutX + 0.05;
+      }
+      for (const sc2 of Object.values(SCENES)) sc2.frameLabels.forEach((o) => (o.visible = sc2 === sc));
+    }
+
+    $("xray").addEventListener("input", (e) => { xray = e.target.value / 100; refresh(); });
+    $("cut").addEventListener("input", refresh);
+    $("labelsBtn").addEventListener("click", () => { labelsOn = !labelsOn; $("labelsBtn").classList.toggle("hot", labelsOn); refresh(); });
+    $("listToggle").addEventListener("click", () => document.body.classList.toggle("listOpen"));
+
+    /* ---------------- Picking ---------------- */
+
+    const ray = new THREE.Raycaster();
+    const tip = $("tip");
+    const ndc = new THREE.Vector2();
+    function pick(clientX, clientY) {
+      const sc = cur();
+      ndc.set((clientX / innerWidth) * 2 - 1, -(clientY / innerHeight) * 2 + 1);
+      ray.setFromCamera(ndc, camera);
+      ray.params.Points.threshold = sc.pick;
+      const pool = structures.filter((s) => inScene(s) && s.visible && s.mat.opacity > 0.08);
+      const hits = ray.intersectObjects(pool.map((s) => s.points), false)
+        .filter((h) => sc.parent || h.point.x <= clipPlane.constant);
+      if (!hits.length) return null;
+      // Prefer the most opaque structure near the front, so x-rayed walls let inner parts be picked
+      hits.sort((a, b) => (a.distance - b.distance) - 0.6 * (a.object.material.opacity - b.object.material.opacity));
+      return structures.find((s) => s.points === hits[0].object);
+    }
+
+    let downAt = null, hoverT = 0;
+    renderer.domElement.addEventListener("pointerdown", (e) => (downAt = { x: e.clientX, y: e.clientY }));
+    renderer.domElement.addEventListener("pointermove", (e) => {
+      if (e.pointerType !== "mouse" || performance.now() - hoverT < 60) return;
+      hoverT = performance.now();
+      const s = pick(e.clientX, e.clientY);
+      if (s) {
+        tip.style.display = "block";
+        tip.style.left = `${e.clientX + 14}px`;
+        tip.style.top = `${e.clientY + 12}px`;
+        tip.innerHTML = `<span style="color:${s.meta.color}">●</span> ${s.meta.name}`;
+      } else tip.style.display = "none";
+    });
+    renderer.domElement.addEventListener("pointerleave", () => (tip.style.display = "none"));
+    renderer.domElement.addEventListener("pointerup", (e) => {
+      if (!downAt || Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 6 || quiz.active) return;
+      introSpin = false;
+      select(pick(e.clientX, e.clientY));
+    });
+
+    /* ---------------- Camera ---------------- */
+
+    let fly = null;
+    function flyTo(target, dist) {
+      const d = camera.position.clone().sub(controls.target).normalize();
+      fly = { from: { p: camera.position.clone(), t: controls.target.clone() }, to: { p: target.clone().addScaledVector(d, dist), t: target.clone() }, t0: performance.now(), dur: 900 };
+    }
+    const fitDist = () => (innerWidth / innerHeight < 0.8 ? 1.6 : 1);
+    function viewFor(key) {
+      const v = SCENES[key].view, t = new V3(...v.t);
+      return { p: t.clone().add(new V3(...v.p).sub(t).multiplyScalar(fitDist())), t };
+    }
+    function resetView(instant = false) {
+      const to = viewFor(mode);
+      if (instant) { camera.position.copy(to.p); controls.target.copy(to.t); fly = null; return; }
+      fly = { from: { p: camera.position.clone(), t: controls.target.clone() }, to, t0: performance.now(), dur: 1000 };
+    }
+    $("resetBtn").addEventListener("click", () => { select(null); resetView(); });
+
+    let introSpin = true;
+    controls.addEventListener("start", () => (introSpin = false));
+
+    /* ---------------- Scene switching ---------------- */
+
+    const clock = new THREE.Clock();
+    let introT0 = 0;
+    const INTRO = 2.4;
+
+    function setMode(key) {
+      if (anim) { anim.def.end(); anim = null; }
+      document.body.classList.remove("animRunning");
+      if (quiz.active) endQuiz();
+      mode = key;
+      const sc = cur();
+      for (const s2 of Object.values(SCENES)) s2.group.visible = s2 === sc;
+      // Replay the swirl-in intro for this scene
+      for (const s of structures.filter(inScene)) s.points.geometry.attributes.position.array.set(s.start);
+      introT0 = clock.elapsedTime;
+      introSpin = !sc.parent;
+
+      xray = 0.85; $("xray").value = 85; $("cut").value = 0;
+      $("cmd").textContent = `> ${sc.cmd}`;
+      $("status").textContent = `> ${sc.status}...`;
+      $("xrayWrap").classList.toggle("hidden", !sc.shell);
+      $("xrayLbl").textContent = sc.xrayLabel || "";
+      $("cutWrap").classList.toggle("hidden", !!sc.parent);
+      $("cutLbl").textContent = sc.cutLabel || "";
+      $("quizBtn").classList.toggle("hidden", !!sc.parent);
+      $("microBtn").classList.toggle("hidden", !sc.micro);
+      if (sc.micro) $("microBtn").textContent = SCENES[sc.micro].enterLabel;
+      $("backBtn").classList.toggle("hidden", !sc.parent);
+      if (sc.parent) $("backBtn").textContent = `← back to the ${SCENES[sc.parent].name}`;
+      const a = ANIMS[key];
+      $("animBtn").classList.toggle("hidden", !a);
+      chartEl.classList.toggle("hidden", !a);
+      document.body.classList.toggle("hasAnim", !!a);
+      if (a) {
+        $("animBtn").textContent = a.button;
+        $("chartTitle").textContent = a.title;
+        $("chartStep").textContent = a.intro;
+        drawChart(a.chart, 0);
+      }
+      document.querySelectorAll(".sys").forEach((b) => b.classList.toggle("on", b.dataset.scene === (sc.parent || key)));
+      select(null);
+      resetView(true);
+      buildList();
+    }
+    document.querySelectorAll(".sys").forEach((b) => b.addEventListener("click", () => setMode(b.dataset.scene)));
+    $("microBtn").addEventListener("click", () => cur().micro && setMode(cur().micro));
+    $("backBtn").addEventListener("click", () => cur().parent && setMode(cur().parent));
+    $("animBtn").addEventListener("click", () => {
+      const a = ANIMS[mode];
+      if (!a) return;
+      if (anim) anim.def.end();
+      anim = { def: a, t: 0 };
+      introSpin = false;
+      if (innerWidth <= 860) select(null); // the info sheet and chart share the same spot on phones
+      document.body.classList.add("animRunning");
+    });
+
+    /* ================================================================
+       Quiz
+       ================================================================ */
+
+    const quizEl = $("quiz"), qOpts = $("qOpts");
+    function nextQuestion() {
+      const pool = structures.filter(inScene);
+      let ans;
+      do { ans = pool[Math.floor(Math.random() * pool.length)]; } while (ans === quiz.answer && pool.length > 1);
+      quiz.answer = ans;
+      quiz.done = false;
+      const opts = [ans];
+      while (opts.length < Math.min(4, pool.length)) {
+        const o = pool[Math.floor(Math.random() * pool.length)];
+        if (!opts.includes(o)) opts.push(o);
+      }
+      opts.sort(() => Math.random() - 0.5);
+      qOpts.replaceChildren(...opts.map((o) => {
+        const b = document.createElement("button");
+        b.className = "opt";
+        b.textContent = o.meta.name;
+        b.addEventListener("click", () => {
+          if (quiz.done) return;
+          quiz.done = true;
+          quiz.asked++;
+          if (o === ans) { quiz.right++; b.classList.add("right"); }
+          else {
+            b.classList.add("wrong");
+            [...qOpts.children].find((x) => x.textContent === ans.meta.name).classList.add("right");
+          }
+          $("qScore").textContent = `${quiz.right} / ${quiz.asked}`;
+        });
+        return b;
+      }));
+      ans.visible = true;
+      const deep = !(cur().shell || []).includes(ans.meta.group);
+      if (deep && xray > 0.35) { xray = 0.25; $("xray").value = 25; }
+      flyTo(ans.centroidWorld, cur().focus + 0.2);
+      refresh();
+    }
+    function startQuiz() {
+      select(null);
+      quiz.active = true;
+      quiz.asked = quiz.right = 0;
+      $("qScore").textContent = "0 / 0";
+      quizEl.classList.add("show");
+      introSpin = false;
+      nextQuestion();
+    }
+    function endQuiz() {
+      quiz.active = false;
+      quiz.answer = null;
+      quizEl.classList.remove("show");
+      refresh();
+    }
+    $("quizBtn").addEventListener("click", startQuiz);
+    $("qNext").addEventListener("click", nextQuestion);
+    $("qStop").addEventListener("click", endQuiz);
+
+    /* ================================================================
+       Animation loop
+       ================================================================ */
+
+    const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : 1 - Math.pow(1 - t, 3));
+    let introDone = false;
+
+    function tick() {
+      const dt = Math.min(0.05, clock.getDelta());
+      const t = clock.elapsedTime;
+      const sc = cur();
+
+      // Swirl-in intro for the current scene
+      const it = t - introT0;
+      if (it < INTRO + 0.15) {
+        introDone = false;
+        for (const s of structures) {
+          if (!inScene(s)) continue;
+          const arr = s.points.geometry.attributes.position.array;
+          const n = arr.length / 3;
+          for (let i = 0; i < n; i++) {
+            const e = ease((it - (i % 97) / 97 * 0.7) / (INTRO - 0.7));
+            const spin = (1 - e) * 2.5;
+            const cs = Math.cos(spin), sn = Math.sin(spin);
+            const x = lerp(s.start[i * 3], s.target[i * 3], e);
+            const z = lerp(s.start[i * 3 + 2], s.target[i * 3 + 2], e);
+            arr[i * 3] = x * cs - z * sn;
+            arr[i * 3 + 1] = lerp(s.start[i * 3 + 1], s.target[i * 3 + 1], e);
+            arr[i * 3 + 2] = x * sn + z * cs;
+          }
+          s.points.geometry.attributes.position.needsUpdate = true;
+        }
+      } else if (!introDone) {
+        introDone = true;
+        for (const s of structures.filter(inScene)) {
+          s.points.geometry.attributes.position.array.set(s.target);
+          s.points.geometry.attributes.position.needsUpdate = true;
+        }
+        $("status").textContent = `> ${sc.status}... done · tap anything`;
+      }
+
+      if (fly) {
+        const k = ease((performance.now() - fly.t0) / fly.dur);
+        camera.position.lerpVectors(fly.from.p, fly.to.p, k);
+        controls.target.lerpVectors(fly.from.t, fly.to.t, k);
+        if (k >= 1) fly = null;
+      } else if (introSpin) {
+        // Slow orbit until the user takes over
+        const off = camera.position.clone().sub(controls.target);
+        off.applyAxisAngle(new V3(0, 1, 0), dt * 0.16);
+        camera.position.copy(controls.target).add(off);
+      }
+
+      if (anim) {
+        anim.t += dt;
+        const d = anim.def;
+        d.update(anim.t);
+        drawChart(d.chart, d.progress(anim.t));
+        const step = [...d.steps].reverse().find(([at]) => anim.t >= at);
+        if (step) $("chartStep").textContent = step[1];
+        if (anim.t > d.dur) {
+          d.end();
+          anim = null;
+          document.body.classList.remove("animRunning");
+          $("chartStep").textContent = "Done. Run it again, or tap any part to read about it.";
+          refresh();
+        }
+      } else if (mode === "heart") {
+        // Gentle resting heartbeat (72 /min): atria first, then ventricles
+        const ph = (t * 1.2) % 1;
+        heartScale(1 - 0.035 * gauss(ph, 0.1, 0.06), 1 - 0.05 * gauss(ph, 0.33, 0.08));
+      } else if (mode === "lungs") {
+        breathe(0.35 * Math.sin((t * Math.PI) / 2.5) ** 2); // slow idle breathing
+      }
+
+      if (quiz.active && quiz.answer) quiz.answer.mat.size = quiz.answer.size * (1.4 + 0.25 * Math.sin(t * 5));
+
+      controls.update();
+      composer.render();
+      labelRenderer.render(scene, camera);
+      requestAnimationFrame(tick);
+    }
+
+    // Open on a system named in the URL hash (#heart, #lungs, #kidney...), else the brain
+    const start = location.hash.slice(1);
+    setMode(SCENES[start] ? start : "brain");
+    addEventListener("hashchange", () => { const k = location.hash.slice(1); if (SCENES[k] && k !== mode) setMode(k); });
+    tick();
+
+    addEventListener("resize", () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+      composer.setSize(innerWidth, innerHeight);
+      labelRenderer.setSize(innerWidth, innerHeight);
+    });
+  </script>
+</body>
+</html>
