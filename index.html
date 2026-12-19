@@ -41,6 +41,8 @@
     #systems { top: 12px; right: 16px; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px; padding: 5px; max-width: calc(100vw - 440px); }
     #systems .ttl { font: 700 10px "JetBrains Mono", monospace; letter-spacing: 0.16em; color: var(--green); opacity: 0.8; padding: 0 8px 0 6px; }
     .sys { padding: 7px 12px; border-radius: 999px; border: 1px solid transparent; background: none; font: 600 13px Inter, sans-serif; cursor: pointer; white-space: nowrap; }
+    a.sys { color: var(--ink); text-decoration: none; }
+    .sys.pt { border-color: rgba(255, 200, 87, 0.55); color: #ffd98a; }
     .sys:hover { background: rgba(255, 255, 255, 0.07); }
     .sys.on { background: rgba(127, 216, 207, 0.14); border-color: rgba(127, 216, 207, 0.5); color: var(--green); }
 
@@ -172,6 +174,7 @@
     <button class="sys" data-scene="ear">👂 Ear</button>
     <button class="sys" data-scene="endo">🧪 Endocrine</button>
     <button class="sys" data-scene="repro">🧬 Reproductive</button>
+    <a class="sys pt" href="patient.html">🩺 Treat Shiraz</a>
   </nav>
 
   <button class="btn" id="listToggle">☰ structures</button>
@@ -3109,12 +3112,12 @@
         $("chartStep").textContent = a.intro;
         drawChart(a.chart, 0);
       }
-      document.querySelectorAll(".sys").forEach((b) => b.classList.toggle("on", b.dataset.scene === (sc.parent || key)));
+      document.querySelectorAll(".sys[data-scene]").forEach((b) => b.classList.toggle("on", b.dataset.scene === (sc.parent || key)));
       select(null);
       resetView(true);
       buildList();
     }
-    document.querySelectorAll(".sys").forEach((b) => b.addEventListener("click", () => setMode(b.dataset.scene)));
+    document.querySelectorAll(".sys[data-scene]").forEach((b) => b.addEventListener("click", () => setMode(b.dataset.scene)));
     $("microBtn").addEventListener("click", () => cur().micro && setMode(cur().micro));
     $("backBtn").addEventListener("click", () => cur().parent && setMode(cur().parent));
     $("animBtn").addEventListener("click", () => {

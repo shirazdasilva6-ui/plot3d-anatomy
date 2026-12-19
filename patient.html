@@ -1,0 +1,571 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#0d1115" />
+  <title>Treat Shiraz · 3D patient cases for medical students</title>
+  <meta name="description" content="Nine emergency cases on a 3D patient. Examine, test, diagnose and treat, see how each organ responds, and finish with an illustrated summary." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet" />
+  <style>
+    :root { --green: #7fd8cf; --ink: #e8f1ff; --muted: #a9bad1; --panel: rgba(8, 13, 22, 0.88); --line: rgba(127, 216, 207, 0.24); --red: #ff7a8a; --amber: #ffc857; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; overflow: hidden; color: var(--ink); font-family: Inter, system-ui, sans-serif; background: radial-gradient(ellipse at 50% 42%, #46525d 0%, #222a33 55%, #0f1418 100%); -webkit-tap-highlight-color: transparent; }
+    canvas { display: block; }
+    #view { position: fixed; inset: 0; touch-action: none; }
+    button { font: inherit; color: inherit; }
+    :focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+    .hidden { display: none !important; }
+    #loading { position: fixed; left: 50%; top: 40%; transform: translateX(-50%); color: var(--muted); font-size: 14px; }
+    .panel { position: fixed; z-index: 6; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+    .cap { font: 700 11px "JetBrains Mono", monospace; letter-spacing: 0.08em; color: var(--green); }
+    .btn { padding: 9px 14px; border-radius: 999px; border: 1px solid rgba(127, 216, 207, 0.4); background: rgba(0, 0, 0, 0.35); color: var(--green); font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; text-decoration: none; display: inline-block; }
+    .btn:hover { border-color: var(--green); }
+    .btn.hot { background: var(--green); color: #08201d; }
+
+    #left { top: 16px; left: 16px; width: 340px; bottom: 16px; display: flex; flex-direction: column; overflow: hidden; }
+    #head { padding: 14px 16px 10px; }
+    #head h1 { margin: 4px 0 6px; font-size: 20px; line-height: 1.2; }
+    #head p { margin: 0; font-size: 13px; line-height: 1.5; color: #cdd9e8; }
+    #tabs { display: flex; padding: 0 10px; border-bottom: 1px solid var(--line); }
+    #tabs button { flex: 1; padding: 10px 4px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font-size: 13px; font-weight: 600; cursor: pointer; }
+    #tabs button[aria-selected="true"] { color: var(--green); border-color: var(--green); }
+    #tabStory { display: none; }
+    #acts { flex: 1; overflow: auto; padding: 10px; display: grid; gap: 7px; align-content: start; }
+    .act { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.13); background: rgba(255, 255, 255, 0.045); font-size: 13.5px; line-height: 1.35; cursor: pointer; }
+    .act:hover:not(:disabled) { border-color: rgba(127, 216, 207, 0.6); background: rgba(127, 216, 207, 0.08); }
+    .act small { flex: none; color: var(--muted); font: 11px "JetBrains Mono", monospace; }
+    .act:disabled { cursor: default; opacity: 0.6; }
+    .act.good, .act.find, .act.right { border-color: rgba(95, 214, 166, 0.5); }
+    .act.harm, .act.wrong { border-color: rgba(255, 122, 138, 0.6); }
+    .act.tip { border-color: var(--amber); box-shadow: 0 0 0 2px rgba(255, 200, 87, 0.25); }
+    .note { margin: 2px 4px 4px; font-size: 13px; line-height: 1.5; color: #cdd9e8; }
+
+    #mon { top: 16px; right: 16px; width: 372px; padding: 10px 12px; }
+    #trace { width: 100%; height: 104px; display: block; border-radius: 8px; background: #05090d; }
+    #nums { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px 8px; margin-top: 8px; }
+    #nums div { font-size: 11px; color: var(--muted); }
+    #nums b { display: block; font: 700 18px "JetBrains Mono", monospace; color: #bfeee0; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    #nums .off b { color: var(--amber); }
+    #nums .bad b { color: var(--red); }
+
+    #story { top: 258px; right: 16px; width: 372px; bottom: 16px; overflow: auto; padding: 10px; }
+    #story > p { margin: 4px; font-size: 13.5px; line-height: 1.55; color: #cdd9e8; }
+    #story svg { display: block; margin-bottom: 8px; }
+
+    #bar { bottom: 16px; left: 372px; right: 404px; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 12px; padding: 10px 12px; }
+    #state { font-size: 13px; font-weight: 600; min-width: 190px; }
+    #meter { height: 6px; border-radius: 3px; background: #26323f; margin-top: 5px; overflow: hidden; }
+    #meter i { display: block; height: 100%; width: 50%; transition: width 1.2s, background 1.2s; }
+    #bar label { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+    #bar input { width: 90px; accent-color: #7fd8cf; }
+
+    #organ { left: 50%; top: 16px; transform: translateX(-50%); width: min(380px, calc(100vw - 800px)); min-width: 260px; padding: 12px 40px 12px 14px; font-size: 13px; line-height: 1.5; }
+    #organ b { font-size: 15px; }
+    #organ button { position: absolute; top: 6px; right: 8px; border: 0; background: none; color: var(--muted); font-size: 18px; cursor: pointer; padding: 4px 8px; }
+
+    .lbl { font: 600 11.5px Inter, sans-serif; color: #fff; padding: 2px 7px; border-radius: 6px; background: rgba(0, 0, 0, 0.62); border-left: 3px solid #5fd6a6; white-space: nowrap; pointer-events: none; }
+
+    .sheet { position: fixed; inset: 0; z-index: 20; overflow: auto; background: rgba(8, 13, 19, 0.95); padding: 32px 20px 48px; }
+    .sheet > div { max-width: 1040px; margin: 0 auto; }
+    .sheet h1 { font-size: clamp(26px, 4vw, 38px); margin: 14px 0 8px; line-height: 1.15; text-wrap: balance; }
+    .sheet .lead { max-width: 66ch; font-size: 16px; line-height: 1.6; color: #cdd9e8; margin: 0 0 22px; }
+    #cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
+    .card { display: flex; gap: 14px; align-items: center; text-align: left; padding: 14px; border-radius: 14px; border: 1px solid rgba(255, 255, 255, 0.13); background: #131d28; cursor: pointer; }
+    .card:hover { border-color: var(--green); }
+    .card b { display: block; font-size: 16px; margin-bottom: 4px; }
+    .card span { font-size: 13px; color: var(--muted); }
+    .fine { font-size: 13px; line-height: 1.6; color: var(--muted); max-width: 72ch; margin-top: 22px; }
+    #sum { display: grid; grid-template-columns: 150px 1fr; gap: 8px 28px; align-items: start; margin-bottom: 18px; }
+    #pts { font: 700 54px "JetBrains Mono", monospace; color: var(--green); line-height: 1; }
+    #pts small { display: block; font: 400 13px Inter, sans-serif; color: var(--muted); margin-top: 6px; }
+    #sum h2 { font-size: 16px; margin: 0 0 4px; }
+    #sum p, #sum ul { margin: 0 0 12px; font-size: 14.5px; line-height: 1.6; color: #d6e1ef; max-width: 70ch; }
+    #sum ul { padding-left: 20px; }
+    #board { overflow-x: auto; }
+    #board svg { width: 100%; height: auto; border-radius: 12px; display: block; }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 18px; }
+
+    @media (max-width: 1150px) and (min-width: 861px) {
+      #left { width: 290px; } #mon, #story { width: 310px; } #bar { left: 320px; right: 340px; } #nums b { font-size: 15px; }
+      #organ { top: auto; bottom: 130px; width: 300px; }
+    }
+    @media (max-width: 860px) {
+      #mon { top: 8px; left: 8px; right: 8px; width: auto; padding: 8px; }
+      #trace { height: 48px; }
+      #nums { grid-template-columns: repeat(7, auto); gap: 4px; margin-top: 5px; }
+      #nums div { font-size: 9.5px; }
+      #nums b { font-size: 12.5px; }
+      #left { top: auto; left: 8px; right: 8px; bottom: 8px; width: auto; height: 46dvh; }
+      #head { padding: 10px 12px 4px; }
+      #head h1 { font-size: 16px; margin: 0 0 2px; }
+      #head .cap { display: none; }
+      #head p { font-size: 12.5px; max-height: 4.5em; overflow: auto; }
+      #tabStory { display: block !important; }
+      #tabs button { font-size: 12px; }
+      #story { display: none; }
+      body.tStory #story { display: block; position: static; width: auto; border: 0; background: none; padding: 8px; flex: 1; overflow: auto; backdrop-filter: none; }
+      body.tStory #acts { display: none; }
+      #bar { left: 8px; right: 8px; bottom: calc(46dvh + 14px); padding: 6px 8px 6px 12px; gap: 6px; flex-wrap: nowrap; justify-content: space-between; }
+      #state { min-width: 0; font-size: 12px; }
+      #bar label, #resetBtn { display: none; }
+      #bar .btn { padding: 7px 10px; font-size: 12px; }
+      #organ { top: 130px; width: calc(100vw - 32px); }
+      #sum { grid-template-columns: 1fr; }
+    }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  </style>
+</head>
+<body>
+  <div id="view" aria-label="3D patient"></div>
+  <p id="loading">Preparing the patient…</p>
+
+  <section class="panel" id="left" aria-label="Your actions">
+    <div id="head"><div class="cap" id="where"></div><h1 id="title"></h1><p id="intro"></p></div>
+    <div id="tabs" role="tablist">
+      <button role="tab" data-tab="look">Examine</button>
+      <button role="tab" data-tab="tests">Test</button>
+      <button role="tab" data-tab="dx">Diagnose</button>
+      <button role="tab" data-tab="treat">Treat</button>
+      <button role="tab" data-tab="story" id="tabStory">Story</button>
+    </div>
+    <div id="acts"></div>
+  </section>
+
+  <section class="panel" id="mon" aria-label="Patient monitor">
+    <canvas id="trace" width="696" height="208"></canvas>
+    <div id="nums"></div>
+  </section>
+  <section class="panel" id="story" aria-live="polite" aria-label="What happened"></section>
+
+  <div class="panel" id="bar">
+    <div id="state"><span id="stateTxt"></span><div id="meter"><i></i></div></div>
+    <label>skin <input type="range" id="skin" min="5" max="100" value="50" aria-label="Skin opacity" /></label>
+    <button class="btn" id="hintBtn">Hint</button>
+    <button class="btn" id="labelsBtn" aria-pressed="true">Labels</button>
+    <button class="btn" id="resetBtn">Reset view</button>
+    <button class="btn" id="casesBtn">All cases</button>
+  </div>
+  <aside class="panel hidden" id="organ" aria-live="polite"><button aria-label="Close" id="organX">×</button><div id="organTxt"></div></aside>
+
+  <section class="sheet" id="pick"><div>
+    <a class="btn" href="./">‹ Living Anatomy</a>
+    <h1>Treat Shiraz</h1>
+    <p class="lead">Shiraz is your patient in nine emergencies. Examine, test, diagnose and treat. Watch the organs and the monitor respond, and get a drawing of what each step did inside the body. The clock only moves when you act.</p>
+    <div id="cards"></div>
+    <p class="fine">Made-up cases for learning. The body's response is simplified, the content has not been reviewed by a clinician, and it isn't medical advice. In a real emergency, call your local emergency number.</p>
+  </div></section>
+
+  <section class="sheet hidden" id="end"><div>
+    <h1 id="endTitle"></h1>
+    <p class="lead" id="endText"></p>
+    <div class="row"><button class="btn hot" id="saveBtn">Save the picture</button><button class="btn" id="againBtn">Try again</button><button class="btn" id="nextBtn">Next case</button><button class="btn" id="allBtn">All cases</button></div>
+    <div id="sum"></div>
+    <div id="board"></div>
+  </div></section>
+
+  <script type="importmap">
+    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }
+  </script>
+  <script type="module">
+    import * as THREE from "three";
+    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+    import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
+    import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+    import { clamp01, lerp, ellipsoidSurface, ellipsoidVolume, tube, beads, crv, merge, both, toGeometry, tissueMaterial, setOpacity, humanBody } from "./tissue.js";
+    import { CASES, start, act, vitals, severity, blend, hint, score, allActions } from "./cases.js";
+    import { icon, panelSVG, storyboard, wrap } from "./art.js";
+
+    const $ = (id) => document.getElementById(id);
+    const phone = () => innerWidth <= 860;
+    let S = null, shown = 1, tab = "look", order = {}, tip = null, seen = {};
+
+    /* ================================================================
+       Case picker and action lists
+       ================================================================ */
+    $("cards").innerHTML = CASES.map((c, i) => `<button class="card" data-i="${i}">${icon(c.icon, 62)}<span><b style="color:var(--ink)">${c.title}</b>${c.level}</span></button>`).join("");
+    $("cards").addEventListener("click", (e) => { const b = e.target.closest(".card"); if (b) location.hash = CASES[b.dataset.i].id; });
+
+    // On phones the story lives inside the action sheet, as its own tab
+    const place = () => { if (phone()) $("left").append($("story")); else { $("mon").after($("story")); document.body.classList.remove("tStory"); if (tab === "story" && S) setTab("look"); } };
+    addEventListener("resize", place); place();
+    const shuffle = (a) => a.map((v) => [Math.random(), v]).sort((x, y) => x[0] - y[0]).map((x) => x[1]);
+    function open(c) {
+      S = start(c);
+      S.trend.push({ min: 0, ...vitals(S), sev: 1 });
+      shown = 1; tip = null; seen = {};
+      order = { look: c.look, tests: shuffle(c.tests), treat: shuffle(c.treat), dx: shuffle(c.options) };
+      $("title").textContent = c.title;
+      $("intro").textContent = c.intro;
+      $("story").innerHTML = `<p><b>Your story starts here.</b> Each thing you do adds a drawing of what it found or changed.</p>`;
+      $("pick").classList.add("hidden"); $("end").classList.add("hidden"); $("organ").classList.add("hidden");
+      setTab("look"); dress(); resetView(); refresh();
+    }
+    function setTab(t) {
+      tab = t;
+      document.querySelectorAll("#tabs button").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === t));
+      document.body.classList.toggle("tStory", t === "story" && phone());
+      if (t !== "story") drawActs();
+    }
+    $("tabs").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) setTab(b.dataset.tab); });
+
+    function drawActs() {
+      const box = $("acts");
+      box.innerHTML = "";
+      const add = (label, right, cls, disabled, fn) => {
+        const b = document.createElement("button");
+        b.className = "act " + cls; b.disabled = disabled;
+        const s = document.createElement("span"), m = document.createElement("small");
+        s.textContent = label; m.textContent = right;
+        b.append(s, m); b.addEventListener("click", fn); box.append(b);
+        return b;
+      };
+      const note = (t) => { const p = document.createElement("p"); p.className = "note"; p.textContent = t; box.append(p); };
+      if (tab === "dx") {
+        note(S.dx ? S.c.dxWhy : S.result ? "Shiraz is stable. Before you finish: what was the diagnosis?" : "What is going on? You can change your mind, and treatment doesn't have to wait.");
+        for (const o of order.dx) add(o, S.dx === o ? "✓" : seen[o] ? "✕" : "", S.dx === o ? "right" : seen[o] ? "wrong" : "", !!S.dx || !!seen[o], () => diagnose(o));
+        return;
+      }
+      for (const a of order[tab]) {
+        const log = S.log.findLast((l) => l.id === a.id), did = S.done.has(a.id);
+        const b = add(a.label, did ? "✓ done" : `${a.min} min`, (did ? log.kind : "") + (tip === a.id ? " tip" : ""), did || !!S.result, () => perform(a.id));
+        if (tip === a.id) b.scrollIntoView({ block: "nearest" });
+      }
+    }
+    function diagnose(o) {
+      S.dxTries++;
+      if (o === S.c.answer) S.dx = o; else seen[o] = true;
+      drawActs();
+      if (S.dx && S.result) setTimeout(finish, 1400);
+    }
+    function perform(id) {
+      const panels = act(S, id), was = S;
+      if (!panels.length) return;
+      tip = null;
+      if (S.log.length === panels.length) $("story").innerHTML = "";
+      panels.forEach((p, k) => setTimeout(() => {
+        if (S !== was) return;
+        const d = document.createElement("div");
+        d.innerHTML = panelSVG(p, S.log.indexOf(p) + 1, true);
+        $("story").prepend(d);
+        const svg = d.querySelector("svg"); // start this drawing's own clock at zero
+        if (svg.setCurrentTime) svg.setCurrentTime(0);
+        $("story").scrollTop = 0;
+        if (p.target) glow(p.target, p.kind);
+      }, k * 2600));
+      if (phone()) setTab("story"); else drawActs();
+      refresh();
+      if (S.result) setTimeout(() => {
+        if (S !== was) return;
+        if (S.result === "well" && !S.dx) setTab("dx"); else finish();
+      }, panels.length * 2600 + 2200);
+    }
+    $("hintBtn").addEventListener("click", () => {
+      if (!S || S.result) return;
+      const h = hint(S);
+      if (!h) return;
+      tip = h.id;
+      setTab(h.treat ? "treat" : S.c.look.includes(h) ? "look" : "tests");
+    });
+
+    /* ================================================================
+       Monitor
+       ================================================================ */
+    const NUMS = [["hr", "Pulse", 0, 55, 100, 45, 130], ["bp", "BP", 0, 100, 150, 85, 185], ["spo2", "Oxygen %", 0, 94, 100, 89, 101], ["rr", "Breaths", 0, 11, 21, 9, 28], ["temp", "Temp °C", 1, 36, 37.9, 35.5, 39], ["gcs", "Alert /15", 0, 15, 15, 12, 15], ["glu", "Glucose", 1, 4, 11, 3, 20]];
+    $("nums").innerHTML = NUMS.map(([k, n]) => `<div id="n-${k}"><b></b>${n}</div>`).join("");
+    function numbers(v) {
+      for (const [k, , d, lo, hi, vlo, vhi] of NUMS) {
+        const el = $("n-" + k), x = k === "bp" ? v.sys : v[k];
+        el.classList.toggle("hidden", x === undefined);
+        if (x === undefined) continue;
+        const r = +x.toFixed(d), t = k === "bp" ? `${Math.round(v.sys)}/${Math.round(v.dia)}` : x.toFixed(d);
+        if (el.firstChild.textContent !== t) el.firstChild.textContent = t;
+        el.className = r < vlo || r > vhi ? "bad" : r < lo || r > hi ? "off" : "";
+      }
+    }
+    const bump = (x, c, w, h) => h * Math.exp(-(((x - c) / w) ** 2));
+    const ecgAt = (ph, kind, k) => { // k: how abnormal, 0 to 1.5
+      const qrs = kind === "hyperk" ? 1 + 1.3 * k : 1;
+      let y = bump(ph, 0.3, 0.012 * qrs, -0.12) + bump(ph, 0.33, 0.012 * qrs, 1) + bump(ph, 0.365, 0.013 * qrs, -0.28);
+      if (kind === "af") y += 0.05 * Math.sin(ph * 70) + 0.04 * Math.sin(ph * 47); else y += bump(ph, 0.18, 0.03, 0.14 * (kind === "hyperk" ? Math.max(0, 1 - 1.4 * k) : 1));
+      y += kind === "hyperk" ? bump(ph, 0.6, 0.06 - 0.018 * Math.min(1, k), 0.24 + 0.75 * k) : bump(ph, 0.6, 0.055, 0.26);
+      if (kind === "st") y += 0.36 * k * clamp01((ph - 0.36) / 0.03) * clamp01((0.68 - ph) / 0.12);
+      return y;
+    };
+    const tc = $("trace"), tx = tc.getContext("2d");
+    const M = { x: 0, ph: 0, rr: 1, br: 0, last: [60, 130, 185] };
+    function trace(dt, v, k, kind) {
+      const W = tc.width, n = Math.min(60, Math.max(1, Math.round(dt * 170)));
+      for (let i = 0; i < n; i++) {
+        M.ph += (1 / 170) * (v.hr / 60) * M.rr;
+        if (M.ph >= 1) { M.ph -= 1; M.rr = kind === "af" ? 0.65 + Math.random() * 0.8 : 1; }
+        M.br += (1 / 170) * (v.rr / 60);
+        const q = (M.ph + 0.5) % 1, amp = clamp01((v.sys - 30) / 90);
+        const y = [74 - 58 * ecgAt(M.ph, kind, k), 146 - 40 * (0.25 + 0.75 * amp) * (Math.max(0, Math.sin(q * Math.PI)) ** 2 + 0.25 * bump(q, 0.72, 0.07, 1)), 190 - 18 * Math.sin(M.br * Math.PI * 2)];
+        tx.clearRect(M.x, 0, 16, tc.height);
+        ["#5fe0a6", "#6fc3ff", "#ffd76a"].forEach((col, j) => { tx.strokeStyle = col; tx.lineWidth = 2.4; tx.beginPath(); tx.moveTo(M.x - 1, M.last[j]); tx.lineTo(M.x, y[j]); tx.stroke(); });
+        M.last = y;
+        if (++M.x >= W) M.x = 0;
+      }
+    }
+
+    function refresh() {
+      const sev = severity(S), [t, col] = S.result === "well" ? ["Stable", "#5fd6a6"] : S.result === "icu" ? ["In intensive care", "#ff7a8a"] : sev < 0.45 ? ["Recovering", "#5fd6a6"] : sev < 0.85 ? ["Improving", "#a9d977"] : sev < 1.2 ? ["Seriously unwell", "#ffc857"] : sev < 1.55 ? ["Getting worse", "#ff9d5c"] : ["Critical", "#ff7a8a"];
+      $("stateTxt").textContent = `${t} · ${Math.round(S.min)} min`;
+      const m = $("meter").firstChild;
+      m.style.width = Math.min(100, sev * 50) + "%"; m.style.background = col;
+      $("where").textContent = "Emergency department · bed 4";
+    }
+
+    /* ================================================================
+       3D patient. Body space: +x patient's left, +y head, +z front; the patient lies on the bed
+       ================================================================ */
+    let renderer;
+    try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); } catch { $("view").textContent = "This browser couldn't start 3D graphics. The cases still work without the model."; }
+    const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(36, 1, 0.05, 60), labels = new CSS2DRenderer();
+    const P = new THREE.Group(), ORG = {}, FX = {};
+    let controls, bodyMat, hives, flow, showLabels = true, ready = false;
+    P.rotation.x = -Math.PI / 2;
+    scene.add(P);
+
+    const ORGANS = {
+      brain: ["Brain", 0xeab0a6, 0x7c5268, () => ellipsoidSurface(22000, [0, 1.355, -0.012], [0.1, 0.1, 0.132], { noise: 0.045 }), [0.1, 1.4, 0.06], 1, 1],
+      lungs: ["Lungs", 0xe8a09c, 0x6d5f86, () => merge(ellipsoidSurface(5000, [-0.135, 0.7, 0], [0.088, 0.2, 0.098], { noise: 0.012 }), ellipsoidSurface(5000, [0.145, 0.7, -0.005], [0.078, 0.2, 0.098], { noise: 0.012, warp: (p) => [p[0] + 0.035 * Math.exp(-(((p[1] - 0.6) / 0.09) ** 2)) * (p[0] < 0.14 ? 1 : 0), p[1], p[2]] })), [-0.21, 0.74, 0.06], 0.72, -1],
+      heart: ["Heart", 0xd24b45, 0x5b2f4d, () => ellipsoidSurface(6000, [0.04, 0.645, 0.055], [0.072, 0.092, 0.058], { noise: 0.014, taper: 0.5, warp: (p) => { const y = p[1] - 0.645, x = p[0] - 0.04; return [0.04 + x * 0.85 - y * 0.5, 0.645 + y * 0.87 + x * 0.4, p[2]]; } }), [0.11, 0.63, 0.1], 1, 1],
+      vessels: ["Blood vessels", 0xd63c3c, 0x7b4a63, () => merge(...PATHS.map(([pts, r0, r1]) => tube(700, crv(pts), (t) => lerp(r0, r1, t)))), [0.2, 0.885, 0.04], 1, 1],
+      liver: ["Liver", 0xa04a3a, 0xa98a2e, () => ellipsoidSurface(9000, [-0.07, 0.455, 0.035], [0.155, 0.078, 0.088], { noise: 0.01, warp: (p) => { const k = clamp01((p[0] + 0.1) / 0.18); return [p[0], 0.455 + (p[1] - 0.455) * (1 - 0.55 * k) + 0.02 * k, p[2] + 0.015 * k]; } }), [-0.21, 0.47, 0.08], 1, -1],
+      stomach: ["Stomach", 0xe39b88, 0x8c3a3e, () => tube(2600, crv([[0.015, 0.56, -0.01], [0.06, 0.515, 0.03], [0.125, 0.47, 0.05], [0.12, 0.39, 0.07], [0.04, 0.35, 0.08], [-0.04, 0.365, 0.06]]), (t) => 0.014 + 0.04 * Math.sin(Math.PI * Math.min(1, t * 1.12)) ** 0.8), [0.18, 0.45, 0.08], 1, 1],
+      pancreas: ["Pancreas", 0xf0cf8a, 0x8d6a4c, () => tube(1400, crv([[-0.05, 0.31, 0.015], [0.03, 0.335, 0.0], [0.16, 0.39, -0.03]]), (t) => 0.026 - 0.012 * t), [0.17, 0.35, 0.02], 1, 1],
+      kidneys: ["Kidneys", 0xb0503f, 0x4e3442, () => both(ellipsoidSurface(4000, [0.105, 0.265, -0.045], [0.044, 0.08, 0.036], { warp: (p) => [p[0] + 0.022 * Math.exp(-(((p[1] - 0.265) / 0.03) ** 2)) * (p[0] < 0.1 ? 1 : 0), p[1], p[2]] })), [-0.15, 0.25, 0], 1, -1],
+    };
+    const PATHS = [ // arteries: the aorta with its branches, then each limb
+      [[[0.02, 0.69, 0.04], [0.0, 0.79, 0.03], [0.03, 0.82, -0.01], [0.03, 0.76, -0.05], [0.015, 0.5, -0.06], [0.0, 0.16, -0.03]], 0.018, 0.013],
+      ...[1, -1].flatMap((s) => [
+        [[[0, 0.16, -0.03], [s * 0.06, 0.04, -0.03], [s * 0.12, -0.1, 0.05], [s * 0.125, -0.5, 0.02], [s * 0.13, -0.88, -0.03], [s * 0.13, -1.4, -0.02]], 0.01, 0.005],
+        [[[s * 0.015, 0.815, 0.01], [s * 0.15, 0.89, 0], [s * 0.33, 0.83, -0.01], [s * 0.39, 0.45, 0], [s * 0.44, 0.05, 0.03], [s * 0.462, -0.16, 0.05]], 0.009, 0.004],
+        [[[s * 0.01, 0.815, 0.01], [s * 0.035, 0.95, 0.0], [s * 0.045, 1.12, 0.0], [s * 0.04, 1.26, 0.01]], 0.008, 0.006],
+        [[[0.005, 0.28, -0.04], [s * 0.04, 0.275, -0.04], [s * 0.085, 0.265, -0.045]], 0.006, 0.006],
+      ]),
+    ];
+
+    function buildScene() {
+      renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+      renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.86;
+      $("view").append(renderer.domElement, labels.domElement);
+      Object.assign(labels.domElement.style, { position: "absolute", inset: "0", pointerEvents: "none" });
+      scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+      const key = new THREE.DirectionalLight(0xfff0e2, 2.2), rim = new THREE.DirectionalLight(0xbcd4ff, 1.1);
+      key.position.set(-2, 5, 1.5); rim.position.set(3, 2, -3);
+      scene.add(key, rim);
+      controls = new OrbitControls(camera, renderer.domElement);
+      Object.assign(controls, { enableDamping: true, minDistance: 0.6, maxDistance: 8, maxPolarAngle: 1.5 });
+
+      // Bed
+      const std = (color, rough = 0.8, metal = 0) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal });
+      const box = (w, h, d, x, y, z, m) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); scene.add(o); return o; };
+      const steel = std(0xb9c6d1, 0.3, 0.8), sheet = std(0x8aa3ad);
+      box(1.24, 0.13, 3.3, 0, -0.245, -0.02, sheet);
+      box(1.3, 0.05, 3.4, 0, -0.335, -0.02, steel);
+      for (const z of [-1.74, 1.7]) box(1.24, 0.42, 0.04, 0, -0.14, z, std(0x7fb0b5, 0.6));
+      for (const x of [-0.56, 0.56]) for (const z of [-1.5, 1.5]) box(0.05, 0.5, 0.05, x, -0.6, z, steel);
+      const pillow = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 24), std(0xc3d2d9));
+      pillow.scale.set(0.36, 0.06, 0.24); pillow.position.set(0, -0.17, -1.32); scene.add(pillow);
+      const floor = new THREE.Mesh(new THREE.CircleGeometry(3.6, 64), new THREE.MeshBasicMaterial({ color: 0x0a0f14, transparent: true, opacity: 0.28 }));
+      floor.rotation.x = -Math.PI / 2; floor.position.y = -0.86; scene.add(floor);
+
+      // Blanket over the legs
+      const bg = new THREE.PlaneGeometry(0.88, 1.62, 70, 90), bp = bg.attributes.position;
+      for (let i = 0; i < bp.count; i++) {
+        const x = bp.getX(i), y = bp.getY(i) - 0.86, t = clamp01((-y - 0.1) / 1.3), top = lerp(0.178, 0.095, t) + 0.1 * Math.exp(-(((y + 1.45) / 0.07) ** 2));
+        const a = Math.abs(x), leg = Math.exp(-(((a - 0.12) / lerp(0.205, 0.13, t)) ** 4)), mid = Math.max(leg, a < 0.12 ? 0.86 - 0.25 * t : 0);
+        bp.setXYZ(i, x, y, lerp(-0.172, top, mid) + 0.006 * Math.sin(y * 24 + x * 30) + 0.004 * Math.sin(x * 60 - y * 11));
+      }
+      bg.computeVertexNormals();
+      const blanket = new THREE.Mesh(bg, std(0x2f7480, 0.95));
+      blanket.material.side = THREE.DoubleSide; P.add(blanket);
+
+      // Body and organs
+      const geo = toGeometry(humanBody());
+      bodyMat = new THREE.MeshStandardMaterial({ color: 0xdca98d, roughness: 0.55 });
+      setOpacity(bodyMat, 0.5);
+      bodyMat.onBeforeCompile = (sh) => { // skin hidden by the blanket isn't drawn
+        sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vObj;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvObj = position;");
+        sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vObj;").replace("#include <color_fragment>", "#include <color_fragment>\nif (vObj.y < -0.1 && abs(vObj.x) < 0.35) discard;");
+      };
+      const body = new THREE.Mesh(geo, bodyMat);
+      body.renderOrder = 5; P.add(body); ORG.body = body;
+      const bowel = []; // loops of small bowel, for context
+      for (let k = 0; k < 7; k++) for (let i = 0; i <= 5; i++) { const t = k % 2 ? 1 - i / 5 : i / 5; bowel.push([lerp(-0.12, 0.12, t), 0.27 - k * 0.04 + 0.012 * Math.sin(i * 2.4 + k), 0.055 + 0.015 * Math.sin(i * 1.9 + k * 2)]); }
+      P.add(new THREE.Mesh(toGeometry(tube(5200, crv(bowel), () => 0.02)), tissueMaterial({ color: 0xd99a8c, scale: 40, relief: 0.1 })));
+      const cava = tube(900, crv([[-0.03, 0.12, -0.03], [-0.035, 0.45, -0.04], [-0.02, 0.6, 0.0], [-0.02, 0.8, 0.02], [-0.06, 0.9, 0.0]]), () => 0.014);
+      P.add(new THREE.Mesh(toGeometry(cava), tissueMaterial({ color: 0x4967a8, scale: 40, relief: 0.05 })));
+      for (const [id, [name, well, sick, make, at, op, side]] of Object.entries(ORGANS)) {
+        const g = toGeometry(make());
+        g.computeBoundingBox();
+        const c = g.boundingBox.getCenter(new THREE.Vector3()); // pulse about the organ's own centre
+        g.translate(-c.x, -c.y, -c.z);
+        const mat = tissueMaterial({ color: well, opacity: op, scale: 42, relief: 0.16, veins: id === "vessels" ? 0 : 0.5 }), mesh = new THREE.Mesh(g, mat);
+        mesh.position.copy(c); mesh.userData.id = id; P.add(mesh);
+        const el = document.createElement("div"); el.className = "lbl"; el.textContent = name;
+        const tag = new CSS2DObject(el); tag.position.set(...at); tag.center.set(side > 0 ? 0 : 1, 0.5); P.add(tag);
+        ORG[id] = { mesh, mat, el, tag, name, well: new THREE.Color(well), sick: new THREE.Color(sick), glow: 0, tone: new THREE.Color() };
+      }
+
+      // Hives sit on the skin
+      const pos = geo.attributes.position.array, pts = [];
+      let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+      for (let i = 0; i < pos.length && pts.length < 270; i += 3) { const [x, y, z] = [pos[i], pos[i + 1], pos[i + 2]]; if (z > 0.035 && y > 0.1 && y < 1.02 && rnd() < 0.035) pts.push(rnd() < 0.5 ? x : -x, y, z - 0.011); }
+      hives = new THREE.Mesh(toGeometry(beads(pts, 0.018, 8)), new THREE.MeshStandardMaterial({ color: 0xe23f48, roughness: 0.6, transparent: true }));
+      hives.renderOrder = 6; P.add(hives);
+
+      // Oxygen mask, drip stand with a line to the left arm
+      const mask = new THREE.Group();
+      mask.add(new THREE.Mesh(toGeometry(ellipsoidVolume(1600, [0, 1.205, 0.15], [0.062, 0.062, 0.062])), new THREE.MeshPhysicalMaterial({ color: 0x7fd9ea, transparent: true, opacity: 0.6, roughness: 0.15 })));
+      mask.add(new THREE.Mesh(toGeometry(tube(500, crv([[0, 1.18, 0.21], [-0.08, 1.06, 0.24], [-0.3, 1.05, 0.05], [-0.6, 1.2, -0.12]]), () => 0.011)), new THREE.MeshStandardMaterial({ color: 0x9fe3d8, roughness: 0.4 })));
+      mask.children.forEach((m) => (m.renderOrder = 8)); P.add(mask); FX.mask = mask;
+      const drip = new THREE.Group(), pole = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1.2, 12), steel);
+      pole.position.set(0.54, -0.1, -1.1);
+      const bag = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.24, 0.05, 4, 4, 2), new THREE.MeshPhysicalMaterial({ color: 0xcfeaf7, roughness: 0.2, transparent: true, opacity: 0.8 }));
+      bag.position.set(0.54, 0.4, -1.04); bag.rotation.x = -0.75;
+      const lineMat = new THREE.MeshStandardMaterial({ color: 0xcfeaf7, roughness: 0.3 });
+      const line = new THREE.Mesh(toGeometry(tube(900, crv([[0.54, 0.32, -0.95], [0.57, 0.12, -0.82], [0.58, -0.08, -0.55], [0.5, 0.05, -0.34], [0.425, 0.05, -0.27]]), () => 0.006)), lineMat);
+      drip.add(pole, bag, line); scene.add(drip);
+      FX.drip = drip; FX.bag = bag.material; FX.line = lineMat;
+
+      // Blood moving along the arteries
+      const curves = PATHS.map(([pts]) => new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))));
+      const N = 90, fg = new THREE.BufferGeometry(); fg.setAttribute("position", new THREE.BufferAttribute(new Float32Array(N * 3), 3));
+      const pt = new THREE.Points(fg, new THREE.PointsMaterial({ color: 0xffc2b0, size: 0.016, transparent: true, opacity: 0.95, depthTest: false }));
+      pt.frustumCulled = false; pt.renderOrder = 7; P.add(pt);
+      flow = { pt, dots: Array.from({ length: N }, (_, i) => ({ c: curves[i % curves.length], t: rnd() })) };
+
+      const ray = new THREE.Raycaster(), m = new THREE.Vector2(); let down = null;
+      renderer.domElement.addEventListener("pointerdown", (e) => (down = [e.clientX, e.clientY]));
+      renderer.domElement.addEventListener("pointerup", (e) => {
+        if (!S || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
+        m.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2);
+        ray.setFromCamera(m, camera);
+        const hits = ray.intersectObjects(Object.keys(ORGANS).map((k) => ORG[k].mesh)), hit = hits.find((h) => h.object.userData.id !== "vessels") || hits[0]; // an organ wins over the artery crossing it
+        if (hit) showOrgan(hit.object.userData.id); else $("organ").classList.add("hidden");
+      });
+      addEventListener("resize", size); size();
+    }
+    function size() {
+      renderer.setSize(innerWidth, innerHeight); labels.setSize(innerWidth, innerHeight);
+      camera.aspect = innerWidth / innerHeight;
+      // On phones the patient sits in the space above the action sheet
+      if (phone()) camera.setViewOffset(innerWidth, innerHeight, 0, innerHeight * 0.165, innerWidth, innerHeight); else camera.clearViewOffset();
+      camera.updateProjectionMatrix();
+    }
+    function resetView() {
+      if (!ready) return;
+      if (phone()) { camera.position.set(0, 6.5, 0.6); controls.target.set(0, 0, -0.62); } else { camera.position.set(0, 3.35, 1.25); controls.target.set(0.03, -0.1, -0.42); }
+      controls.update();
+    }
+    function showOrgan(id) {
+      const o = S.c.organs[id], d = o ? damage(id) : 0;
+      $("organTxt").innerHTML = "<b></b><br><span></span>";
+      $("organTxt").firstChild.textContent = `${ORGANS[id][0]}: ${word(d)}`;
+      $("organTxt").lastChild.textContent = !o ? "Not affected in this case." : d < 0.12 ? "Working normally again." : o[2];
+      $("organ").classList.remove("hidden");
+      glow(id, "find");
+    }
+    $("organX").addEventListener("click", () => $("organ").classList.add("hidden"));
+    const damage = (id) => { const o = S.c.organs[id]; return o ? blend([0, o[0], o[1]], shown) : 0; };
+    const word = (d) => (d < 0.12 ? "healthy" : d < 0.4 ? "strained" : d < 0.75 ? "in trouble" : "failing");
+    function glow(id, kind) { const o = ORG[id]; if (o?.mat) { o.glow = 1; o.tone.set({ harm: 0xff3b4e, worse: 0xff3b4e, find: 0x5fb4ff }[kind] || 0x4fe0a0); } }
+    const wellSkin = new THREE.Color(0xdca98d), a0 = new THREE.Color(), a1 = new THREE.Color();
+    function dress() { // clothes, tubes and colours back to the start of a case
+      if (!ready) return;
+      FX.mask.visible = FX.drip.visible = false;
+      a0.set(S.c.skin[0]); a1.set(S.c.skin[1]);
+    }
+
+    let last = performance.now(), beatT = 0, breathT = 0;
+    function frame(now) {
+      requestAnimationFrame(frame);
+      const dt = Math.min(0.1, (now - last) / 1000); last = now;
+      if (!S) return;
+      shown += (Math.min(2, severity(S)) - shown) * (1 - Math.exp(-dt * 1.1));
+      const v = vitals(S, shown);
+      numbers(v);
+      trace(dt, v, Math.min(1.5, shown), S.c.rhythm);
+      if (!ready) return;
+      beatT += (dt * v.hr) / 60; breathT += (dt * v.rr) / 60;
+      const b = beatT % 1, sq = Math.exp(-(((b - 0.15) / 0.09) ** 2)), br = 0.5 - 0.5 * Math.cos(breathT * Math.PI * 2);
+      ORG.heart.mesh.scale.setScalar(1 - 0.1 * sq * (1 - 0.5 * damage("heart")));
+      const deep = S.c.id === "asthma" ? 0.03 : S.c.id === "dka" ? 0.09 : 0.06;
+      ORG.lungs.mesh.scale.set(0.97 + deep * br, 0.985 + deep * 0.5 * br, 0.97 + deep * br);
+      ORG.body.scale.z = 1 + 0.018 * br;
+      for (const id in ORGANS) {
+        const o = ORG[id], d = damage(id);
+        o.mat.color.copy(o.well).lerp(o.sick, clamp01(d * 0.95));
+        o.glow = Math.max(0, o.glow - dt * 0.35);
+        const p = d > 0.3 ? (d - 0.3) * 0.32 * (0.5 + 0.5 * Math.sin(now / 420)) : 0;
+        if (o.glow > 0.01) o.mat.emissive.copy(o.tone).multiplyScalar(o.glow * (0.45 + 0.25 * Math.sin(now / 130))); else o.mat.emissive.setRGB(p, p * 0.08, p * 0.1);
+        o.tag.visible = showLabels && (phone() ? d > 0.3 : !!S.c.organs[id]);
+        const t = phone() ? o.name : `${o.name} · ${word(d)}`;
+        if (o.state !== t + word(d)) { o.state = t + word(d); o.el.textContent = t; o.el.style.borderColor = d < 0.12 ? "#5fd6a6" : d < 0.4 ? "#ffc857" : d < 0.75 ? "#ff9d5c" : "#ff5c73"; }
+      }
+      if (shown < 1) bodyMat.color.copy(wellSkin).lerp(a0, shown); else bodyMat.color.copy(a0).lerp(a1, shown - 1);
+      hives.visible = !!S.c.hives && shown > 0.15; hives.material.opacity = clamp01(shown * 0.85);
+      FX.mask.visible = S.fx.has("mask"); FX.drip.visible = S.fx.has("drip") || S.fx.has("blood");
+      const red = S.fx.has("blood") ? 0xb3222e : 0xcfeaf7; FX.bag.color.set(red); FX.line.color.set(red);
+      const arr = flow.pt.geometry.attributes.position, q = new THREE.Vector3();
+      flow.dots.forEach((f, i) => { f.t = (f.t + dt * (v.sys / 124) ** 1.6 * (0.12 + 0.5 * sq) * (f.c.len ??= 1.1 / f.c.getLength())) % 1; f.c.getPoint(f.t, q); arr.setXYZ(i, q.x, q.y, q.z); });
+      arr.needsUpdate = true;
+      controls.update();
+      renderer.render(scene, camera); labels.render(scene, camera);
+    }
+
+    $("skin").addEventListener("input", (e) => ready && setOpacity(bodyMat, e.target.value / 100));
+    $("labelsBtn").addEventListener("click", (e) => { showLabels = !showLabels; e.currentTarget.setAttribute("aria-pressed", showLabels); });
+    $("resetBtn").addEventListener("click", resetView);
+
+    /* ================================================================
+       End of a case: score, lessons and the illustrated story
+       ================================================================ */
+    const still = (svg) => svg.replace(/<animate(Transform)?\b[^>]*\/>/g, "");
+    function finish() {
+      const sc = score(S), ok = S.result === "well";
+      $("endTitle").textContent = ok ? "Shiraz is stable" : "Shiraz is in intensive care";
+      $("endText").textContent = ok ? S.c.well : "The intensive care team has taken over. Nothing is lost here: look at which step turned things, then try again.";
+      const box = $("sum"); box.innerHTML = `<div id="pts">${sc.pts}<small>out of 100</small></div><div></div>`;
+      const out = box.lastChild, sec = (h, body) => { const a = document.createElement("h2"); a.textContent = h; out.append(a); if (Array.isArray(body)) { const u = document.createElement("ul"); body.forEach((t) => { const li = document.createElement("li"); li.textContent = t; u.append(li); }); out.append(u); } else { const p = document.createElement("p"); p.textContent = body; out.append(p); } };
+      sec("Diagnosis: " + S.c.answer, S.c.dxWhy);
+      sec("Remember", S.c.learn);
+      if (sc.untreated.length) sec("Treatments still needed", sc.untreated);
+      if (sc.missed.length) sec("Checks you missed", sc.missed);
+      $("board").innerHTML = still(storyboard(S, sc, phone() ? 1 : 3).svg);
+      $("end").classList.remove("hidden"); $("end").scrollTop = 0;
+      $("nextBtn").classList.toggle("hidden", CASES.indexOf(S.c) === CASES.length - 1);
+    }
+    $("saveBtn").addEventListener("click", () => {
+      const b = storyboard(S, score(S), 3), img = new Image(), url = URL.createObjectURL(new Blob([still(b.svg)], { type: "image/svg+xml" }));
+      img.onload = () => {
+        const c = document.createElement("canvas"); c.width = b.W * 2; c.height = b.H * 2;
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+        c.toBlob((blob) => { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `treating-shiraz-${S.c.id}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }, "image/png");
+      };
+      img.src = url;
+    });
+    const picker = () => { if (location.hash) history.pushState(null, "", location.pathname + location.search); route(); };
+    $("againBtn").addEventListener("click", () => open(S.c));
+    $("nextBtn").addEventListener("click", () => (location.hash = CASES[CASES.indexOf(S.c) + 1].id));
+    $("allBtn").addEventListener("click", picker);
+    $("casesBtn").addEventListener("click", picker);
+
+    function route() {
+      const c = CASES.find((x) => "#" + x.id === location.hash);
+      if (c) { if (!S || S.c !== c || S.result) open(c); else $("pick").classList.add("hidden"); } else { $("end").classList.add("hidden"); $("pick").classList.remove("hidden"); }
+    }
+    addEventListener("hashchange", route); addEventListener("popstate", route);
+    route();
+    requestAnimationFrame(frame);
+    // Let the page appear first, then build the patient
+    if (renderer) setTimeout(() => { buildScene(); ready = true; if (S) { dress(); resetView(); } $("loading").remove(); }, 60); else $("loading").remove();
+  </script>
+</body>
+</html>

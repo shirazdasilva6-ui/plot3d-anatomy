@@ -43,6 +43,16 @@ For key structures, the animations and graphs change too:
 - **Bladder, nerves, vessels, skin:** no voiding without the detrusor or pelvic nerves, no knee jerk without the femoral nerve, no flow without the heart, no sweating without the glands.
 - **Other systems:** the eye blurs, the ear goes deaf, the sarcomere won't contract, the meal stops and the hormone curves go flat.
 
+## 🩺 Treat Shiraz: patient cases
+A second page, `patient.html`, puts a 3D patient on a hospital bed with a live monitor. Students examine, test, diagnose and treat, and the organs, skin, breathing, pulse and ECG respond.
+
+- **Nine emergencies:** heart attack, acute liver failure, bleeding ulcer, stroke, sepsis, severe asthma, diabetic ketoacidosis, anaphylaxis, and kidney injury with high potassium.
+- **An illustration after every step** shows what it found or changed inside the body, including choices that don't help or make things worse.
+- **The clock moves only when you act.** Delays, wrong treatments and steps taken in the wrong order have consequences.
+- **At the end:** a score, the key lessons, and the whole case as one picture to save.
+
+The cases and their rules are plain data in `cases.js`. The response model is simplified for teaching.
+
 ## Study tools
 
 - **Tap or click** any structure to fly to it and open its card.
@@ -57,7 +67,7 @@ Link straight to a system with a URL hash, for example `#heart`, `#lungs`, `#kid
 
 ## Run it locally
 
-It's a small static site (`index.html`, `tissue.js`, `systems2.js` and `detail.js`). three.js loads from a CDN, so you need an internet connection. Serve the folder with any static server, then open the address it prints:
+It's a small static site (`index.html`, `tissue.js`, `systems2.js` and `detail.js`, plus `patient.html`, `cases.js` and `art.js` for the patient cases). three.js loads from a CDN, so you need an internet connection. Serve the folder with any static server, then open the address it prints:
 
 ```bash
 npx serve .
