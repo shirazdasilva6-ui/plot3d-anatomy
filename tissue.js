@@ -177,8 +177,14 @@ export function valve(n, c, normal, R, leaflets) {
   return { G };
 }
 
-export function tree(start, dir, len, radius, depth, maxDepth, kids, out, spineOut) {
-  const end = start.clone().addScaledVector(dir, len);
+export function tree(start, dir, len, radius, depth, maxDepth, kids, out, spineOut, inside) {
+  // inside(p) → null when p fits, else a point to steer back toward
+  let end = start.clone().addScaledVector(dir, len);
+  for (let i = 0, c; inside && i < 8 && (c = inside(end)); i++) {
+    dir = dir.clone().lerp(new V3(...c).sub(start).normalize(), 0.4).normalize();
+    len *= 0.93;
+    end = start.clone().addScaledVector(dir, len);
+  }
   const mid = start.clone().lerp(end, 0.5).add(new V3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).multiplyScalar(len * 0.25));
   const curve = new THREE.QuadraticBezierCurve3(start, mid, end);
   const taper = depth === maxDepth ? 0.7 : 0.36; // meet the children at their own radius
@@ -193,7 +199,7 @@ export function tree(start, dir, len, radius, depth, maxDepth, kids, out, spineO
   }
   if (depth < maxDepth) for (let i = 0; i < (depth === 0 ? kids + 1 : kids); i++) {
     const nd = dir.clone().add(new V3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).multiplyScalar(1.1)).normalize();
-    tree(end, nd, len * 0.68, radius * 0.64, depth + 1, maxDepth, kids, out, spineOut);
+    tree(end, nd, len * 0.68, radius * 0.64, depth + 1, maxDepth, kids, out, spineOut, inside);
   }
 }
 
@@ -210,19 +216,19 @@ export const tint = (part, hex) => { const c = new THREE.Color(hex); return { G:
 export function toGeometry(part) {
   let nv = 0, ni = 0;
   for (const m of part.G) { nv += m.sh.length; ni += m.idx.length; }
-  const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), col = new Float32Array(nv * 3), idx = new Uint32Array(ni);
+  const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), col = new Uint8Array(nv * 3), idx = new Uint32Array(ni);
   let v = 0, t = 0;
   for (const m of part.G) {
     pos.set(m.pos, v * 3);
     nor.set(m.nor, v * 3);
-    for (let i = 0; i < m.sh.length; i++) for (let k = 0; k < 3; k++) col[(v + i) * 3 + k] = m.sh[i] * (m.rgb ? m.rgb[k] : 1);
+    for (let i = 0; i < m.sh.length; i++) for (let k = 0; k < 3; k++) col[(v + i) * 3 + k] = 255 * clamp01(m.sh[i] * (m.rgb ? m.rgb[k] : 1));
     for (let i = 0; i < m.idx.length; i++) idx[t++] = m.idx[i] + v;
     v += m.sh.length;
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
   g.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
-  g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  g.setAttribute("color", new THREE.BufferAttribute(col, 3, true));
   g.setIndex(new THREE.BufferAttribute(idx, 1));
   g.normalizeNormals();
   return g;
@@ -238,28 +244,74 @@ export function setOpacity(mat, o) {
   mat.opacity = o;
 }
 // Fine surface relief and colour mottling come from 3D noise, so no texture files are needed
-export function tissueMaterial({ color = 0xc98a80, opacity = 1, scale = 26, relief = 0.28, wet = 0.5, planes = [] } = {}) {
+export function tissueMaterial({ color = 0xc98a80, opacity = 1, scale = 26, relief = 0.28, wet = 0.5, planes = [], fibre = 0, veins = 0 } = {}) {
   const mat = new THREE.MeshPhysicalMaterial({
     color, vertexColors: true, roughness: 0.52, clearcoat: wet, clearcoatRoughness: 0.32, side: THREE.DoubleSide, clippingPlanes: planes,
   });
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uScale = { value: scale };
     sh.uniforms.uRelief = { value: relief };
+    sh.uniforms.uFibre = { value: fibre ? 1 : 0 };
+    sh.uniforms.uAxis = { value: fibre === "x" ? new V3(0.12, 3.2, 3.2) : new V3(3.2, 0.12, 3.2) };
+    sh.uniforms.uVeins = { value: veins };
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vObj;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvObj = position;");
     sh.fragmentShader = sh.fragmentShader
       .replace("#include <common>", `#include <common>
-        varying vec3 vObj; uniform float uScale; uniform float uRelief;
+        varying vec3 vObj; uniform float uScale; uniform float uRelief; uniform float uFibre; uniform float uVeins; uniform vec3 uAxis;
         float h3(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
         float n3(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
                      mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
-      .replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.rgb *= 0.8 + 0.28 * n3(vObj * uScale * 0.3) + 0.12 * n3(vObj * uScale * 1.7);")
+      .replace("#include <color_fragment>", `#include <color_fragment>
+diffuseColor.rgb *= 0.8 + 0.28 * n3(vObj * uScale * 0.3) + 0.12 * n3(vObj * uScale * 1.7);
+        if (uFibre > 0.5) { float s = n3(vObj * uScale * uAxis); diffuseColor.rgb *= 0.74 + 0.5 * s; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.55, 0.48), 0.22 * smoothstep(0.72, 0.95, s)); }
+        if (uVeins > 0.0) { vec3 w = vObj * uScale * 0.2, d = vec3(n3(w * 1.7), n3(w * 1.7 + 9.0), n3(w * 1.7 + 21.0));
+          float a = 1.0 - abs(2.0 * n3(w + d) - 1.0), b = 1.0 - abs(2.0 * n3(w * 2.6 + d * 1.5) - 1.0);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.7, 0.28, 0.3), uVeins * max(smoothstep(0.93, 0.995, a), 0.6 * smoothstep(0.93, 0.995, b))); }`)
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
-        { vec3 q = vObj * uScale; float n0 = n3(q);
+        { vec3 q = vObj * uScale * mix(vec3(1.0), uAxis, uFibre); float n0 = n3(q);
           normal = normalize(normal - uRelief * (vec3(n3(q + vec3(0.35,0,0)), n3(q + vec3(0,0.35,0)), n3(q + vec3(0,0,0.35))) - n0)); }`);
   };
   setOpacity(mat, opacity);
   return mat;
+}
+
+// Surface of a left-right symmetric distance field (field(|x|, y, z) < 0 is inside), as a smooth mesh
+export function surfaceNet(field, h, o, size, shade) {
+  const [nx, ny, nz] = size;
+  const D = new Float32Array(nx * ny * nz), at = (i, j, k) => i + nx * (j + ny * k);
+  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const d = (D[at(i, j, k)] = field(Math.abs(o[0] + i * h), o[1] + j * h, o[2] + k * h));
+    if (i > 2) for (let n = Math.floor(Math.abs(d) / (1.5 * h)) - 1; n > 0 && i < nx - 1; n--) D[at(++i, j, k)] = d; // far from the skin: same sign, skip ahead
+  }
+  const pos = [], sh = [], idx = [], id = new Int32Array(D.length).fill(-1);
+  for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+    let n = 0; const s = [0, 0, 0], v = [];
+    for (let c = 0; c < 8; c++) v.push(D[at(i + (c & 1), j + ((c >> 1) & 1), k + (c >> 2))]);
+    for (let c = 0; c < 8; c++) for (const b of [1, 2, 4]) if (!(c & b) && v[c] < 0 !== v[c | b] < 0) {
+      const t = v[c] / (v[c] - v[c | b]);
+      s[0] += (c & 1) + (b === 1 ? t : 0); s[1] += ((c >> 1) & 1) + (b === 2 ? t : 0); s[2] += (c >> 2) + (b === 4 ? t : 0); n++;
+    }
+    if (!n) continue;
+    id[at(i, j, k)] = sh.length; sh.push(1);
+    pos.push(o[0] + (i + s[0] / n) * h, o[1] + (j + s[1] / n) * h, o[2] + (k + s[2] / n) * h);
+  }
+  const quad = (a, b, c, d, flip) => { if (Math.min(a, b, c, d) < 0) return; if (flip) idx.push(a, c, b, b, c, d); else idx.push(a, b, c, b, d, c); };
+  for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
+    const a = D[at(i, j, k)] < 0;
+    if (a !== D[at(i + 1, j, k)] < 0) quad(id[at(i, j - 1, k - 1)], id[at(i, j, k - 1)], id[at(i, j - 1, k)], id[at(i, j, k)], !a);
+    if (a !== D[at(i, j + 1, k)] < 0) quad(id[at(i - 1, j, k - 1)], id[at(i, j, k - 1)], id[at(i - 1, j, k)], id[at(i, j, k)], a);
+    if (a !== D[at(i, j, k + 1)] < 0) quad(id[at(i - 1, j - 1, k)], id[at(i, j - 1, k)], id[at(i - 1, j, k)], id[at(i, j, k)], !a);
+  }
+  const nor = new Array(pos.length), F = (a, b, c) => field(Math.abs(a), b, c), e = h * 0.3;
+  for (let i = 0; i < pos.length; i += 3) { // exact normals from the field gradient
+    const [x, y, z] = [pos[i], pos[i + 1], pos[i + 2]];
+    nor[i] = F(x + e, y, z) - F(x - e, y, z); nor[i + 1] = F(x, y + e, z) - F(x, y - e, z); nor[i + 2] = F(x, y, z + e) - F(x, y, z - e);
+  }
+  const half = splitMesh(orient({ pos, sh, idx, nor }), (p) => (p[0] > -h * 0.6 ? "h" : null)).h;
+  for (let i = 0; i < half.pos.length; i += 3) if (half.pos[i] < h * 0.6) { half.pos[i] = 0; half.nor[i] = 0; }
+  if (shade) for (let i = 0; i < half.sh.length; i++) half.sh[i] = shade(half.pos[i * 3], half.pos[i * 3 + 1], half.pos[i * 3 + 2]);
+  return both({ G: [half] });
 }
 
 /* ---------------- Human body: smooth-blended volumes → one skin surface ---------------- */
@@ -289,35 +341,6 @@ export function humanBody() {
   K([0.13, -1.452, -0.045], [0.148, -1.468, 0.12], 0.036, 0.026, 0.03); E([0.145, -1.47, 0.13], [0.05, 0.02, 0.05], 0.02);
 
   const field = (x, y, z) => { let d = 9; for (const f of prims) { const [e, k] = f(x, y, z); const h = Math.max(k - Math.abs(d - e), 0) / k; d = Math.min(d, e) - h * h * k * 0.25; } return d; };
-  // Surface nets over the half grid
-  const h = 0.0135, o = [-2 * h, -1.52, -0.25], nx = Math.ceil(0.57 / h) + 2, ny = Math.ceil(3.05 / h), nz = Math.ceil(0.5 / h);
-  const D = new Float32Array(nx * ny * nz), at = (i, j, k) => i + nx * (j + ny * k);
-  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) D[at(i, j, k)] = field(Math.abs(o[0] + i * h), o[1] + j * h, o[2] + k * h);
-  const pos = [], sh = [], idx = [], id = new Int32Array(D.length).fill(-1);
-  for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
-    let n = 0; const s = [0, 0, 0], v = [];
-    for (let c = 0; c < 8; c++) v.push(D[at(i + (c & 1), j + ((c >> 1) & 1), k + (c >> 2))]);
-    for (let c = 0; c < 8; c++) for (const b of [1, 2, 4]) if (!(c & b) && v[c] < 0 !== v[c | b] < 0) {
-      const t = v[c] / (v[c] - v[c | b]);
-      s[0] += (c & 1) + (b === 1 ? t : 0); s[1] += ((c >> 1) & 1) + (b === 2 ? t : 0); s[2] += (c >> 2) + (b === 4 ? t : 0); n++;
-    }
-    if (!n) continue;
-    id[at(i, j, k)] = sh.length; sh.push(1);
-    pos.push(o[0] + (i + s[0] / n) * h, o[1] + (j + s[1] / n) * h, o[2] + (k + s[2] / n) * h);
-  }
-  const quad = (a, b, c, d, flip) => { if (Math.min(a, b, c, d) < 0) return; if (flip) idx.push(a, c, b, b, c, d); else idx.push(a, b, c, b, d, c); };
-  for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
-    const a = D[at(i, j, k)] < 0;
-    if (a !== D[at(i + 1, j, k)] < 0) quad(id[at(i, j - 1, k - 1)], id[at(i, j, k - 1)], id[at(i, j - 1, k)], id[at(i, j, k)], !a);
-    if (a !== D[at(i, j + 1, k)] < 0) quad(id[at(i - 1, j, k - 1)], id[at(i, j, k - 1)], id[at(i - 1, j, k)], id[at(i, j, k)], a);
-    if (a !== D[at(i, j, k + 1)] < 0) quad(id[at(i - 1, j - 1, k)], id[at(i, j - 1, k)], id[at(i - 1, j, k)], id[at(i, j, k)], !a);
-  }
-  const nor = new Array(pos.length), F = (a, b, c) => field(Math.abs(a), b, c), e = 0.004;
-  for (let i = 0; i < pos.length; i += 3) { // exact normals from the field gradient
-    const [x, y, z] = [pos[i], pos[i + 1], pos[i + 2]];
-    nor[i] = F(x + e, y, z) - F(x - e, y, z); nor[i + 1] = F(x, y + e, z) - F(x, y - e, z); nor[i + 2] = F(x, y, z + e) - F(x, y, z - e);
-  }
-  const half = splitMesh(orient({ pos, sh, idx, nor }), (p) => (p[0] > -h * 0.6 ? "h" : null)).h;
-  for (let i = 0; i < half.pos.length; i += 3) if (half.pos[i] < h * 0.6) { half.pos[i] = 0; half.nor[i] = 0; }
-  return (bodyCache = both({ G: [half] }));
+  const h = 0.0135;
+  return (bodyCache = surfaceNet(field, h, [-2 * h, -1.52, -0.25], [Math.ceil(0.57 / h) + 2, Math.ceil(3.05 / h), Math.ceil(0.5 / h)]));
 }

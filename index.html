@@ -132,7 +132,7 @@
 
     @media (max-width: 860px) {
       .term { font-size: 10px; max-width: none; right: 16px; }
-      #systems { top: 52px; left: 16px; right: 16px; overflow-x: auto; justify-content: flex-start; }
+      #systems { top: 52px; left: 16px; right: 16px; max-width: none; flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; scrollbar-width: none; }
       #systems .ttl { display: none; }
       #listToggle { display: block; top: 106px; }
       #list { display: none; top: 146px; width: calc(100vw - 32px); max-height: 40dvh; }
@@ -143,7 +143,8 @@
       #chartCanvas { height: 96px; }
       body:not(.animRunning) #chart, body.infoOpen #chart { display: none; }
       body.hasAnim #info { max-height: 42dvh; }
-      #tools { bottom: 10px; gap: 8px 10px; }
+      #tools { bottom: 10px; left: 10px; right: 10px; transform: none; max-width: none; gap: 6px 8px; padding: 8px 10px; }
+      #tools .btn { padding: 6px 10px; font-size: 11px; }
       #tools input[type="range"] { width: 80px; }
     }
     .fallback { position: fixed; inset: 0; display: none; place-items: center; text-align: center; padding: 16px; }
@@ -162,7 +163,11 @@
     <button class="sys" data-scene="lungs">🫁 Lungs</button>
     <button class="sys" data-scene="kidney">🫘 Kidney</button>
     <button class="sys" data-scene="body">🦴 Muscles & bones</button>
+    <button class="sys" data-scene="nerves">⚡ Nerves</button>
+    <button class="sys" data-scene="vessels">🩸 Vessels</button>
+    <button class="sys" data-scene="skin">🖐 Skin</button>
     <button class="sys" data-scene="gut">🍽 Digestive</button>
+    <button class="sys" data-scene="bladder">💧 Bladder</button>
     <button class="sys" data-scene="eye">👁 Eye</button>
     <button class="sys" data-scene="ear">👂 Ear</button>
     <button class="sys" data-scene="endo">🧪 Endocrine</button>
@@ -232,6 +237,8 @@
     import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
     import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
     import * as Tissue from "./tissue.js";
+    import { INFO2, SCENES2, REAL2, CLEAR2, build as buildSystems, anims as systemAnims } from "./systems2.js";
+    import { INFO3, GROUPS3, REAL3, CLEAR3, BONE3, MUSCLE3, REBUILD, extra as addDetail } from "./detail.js";
     const { rnd, clamp01, lerp, randDir, inEllipsoid, ellipsoidSurface, ellipsoidVolume, tube, beads, gridMesh, splitMesh, crv, line, tubeLen, valve, tree, merge, mirrorX, both, tint, toGeometry, tissueMaterial, setOpacity, humanBody } = Tissue;
 
     /* ================================================================
@@ -1306,6 +1313,7 @@
     });
 
     // What happens if each original structure stops working
+    Object.assign(INFO, INFO2, INFO3);
     const LESION = {
       frontal: "Personality change, disinhibition, poor planning and judgement (dysexecutive syndrome); contralateral weakness if the motor strip is involved.",
       motor: "Contralateral spastic (upper motor neuron) weakness of the face/arm or leg, depending on the part of the strip.",
@@ -1456,7 +1464,7 @@
 
     const SCENES = {
       brain: {
-        name: "brain", cmd: "brain, resolution=neuron", status: "mapping ~86 billion neurons into 28 structures",
+        name: "brain", cmd: "brain, resolution=neuron", status: "mapping ~86 billion neurons into 33 structures",
         groups: { lobes: "CEREBRAL LOBES", areas: "FUNCTIONAL CORTEX", deep: "DEEP STRUCTURES", ventricles: "VENTRICLES · CSF", hind: "BRAINSTEM · CEREBELLUM" },
         shell: ["lobes", "areas"], xrayLabel: "cortex opacity", cutLabel: "midline cut", midX: 0,
         micro: "neuron", view: { p: [3.0, 1.2, 2.5], t: [0, -0.1, -0.05] }, focus: 2.4, pick: 0.03,
@@ -1467,35 +1475,35 @@
         view: { p: [2.2, 3.6, 10.2], t: [2.4, 0, 0] }, focus: 2.2, pick: 0.06,
       },
       heart: {
-        name: "heart", cmd: "heart, rate=72/min", status: "19 structures · ~100,000 beats a day",
+        name: "heart", cmd: "heart, rate=72/min", status: "22 structures · ~100,000 beats a day",
         groups: { peri: "PERICARDIUM", chambers: "CHAMBERS", valves: "VALVES", vessels: "GREAT VESSELS", coronary: "CORONARY ARTERIES", conduction: "CONDUCTION SYSTEM" },
         shell: ["peri", "chambers"], xrayLabel: "wall opacity", cutLabel: "cut-away",
         view: { p: [1.9, 0.8, 3.1], t: [0, 0.15, 0] }, focus: 1.8, pick: 0.03,
       },
       lungs: {
-        name: "lungs", cmd: "lungs, breaths≈20,000/day", status: "10 structures · ~300–500 million alveoli",
+        name: "lungs", cmd: "lungs, breaths≈20,000/day", status: "13 structures · ~300–500 million alveoli",
         groups: { airway: "AIRWAYS", lobes: "LUNG LOBES", pleura: "PLEURA", muscle: "RESPIRATORY MUSCLE", vessels: "PULMONARY VESSELS" },
         shell: ["lobes", "pleura"], xr: 0.4, xrayLabel: "lung opacity", cutLabel: "cut-away",
-        view: { p: [0.8, 0.5, 4.0], t: [0, 0.05, 0] }, focus: 2.1, pick: 0.03,
+        view: { p: [0.9, 0.7, 4.9], t: [0, 0.2, 0] }, focus: 2.1, pick: 0.03,
       },
       kidney: {
-        name: "kidney", cmd: "left_kidney", status: "8 structures · ~1 million nephrons",
+        name: "kidney", cmd: "left_kidney", status: "9 structures · ~1 million nephrons",
         groups: { outer: "CAPSULE · CORTEX", inner: "MEDULLA", collecting: "COLLECTING SYSTEM", vessels: "RENAL VESSELS", adrenal: "ADRENAL GLAND" },
         shell: ["outer"], xr: 0.35, xrayLabel: "cortex opacity", cutLabel: "cut-away",
-        micro: "nephron", view: { p: [-2.3, 0.5, 4.3], t: [-0.3, -0.3, 0] }, focus: 2.0, pick: 0.03,
+        micro: "nephron", view: { p: [-2.5, 0.6, 4.9], t: [-0.3, -0.25, 0] }, focus: 2.0, pick: 0.03,
       },
       nephron: {
         name: "nephron", parent: "kidney", cmd: "nephron, zoom=×1,000", status: "one nephron, not to scale",
         listTitle: "PARTS OF A NEPHRON", enterLabel: "🔬 zoom into a nephron",
-        view: { p: [1.3, -0.5, 8.4], t: [1.1, -0.9, 0] }, focus: 2.4, pick: 0.06,
+        view: { p: [1.3, -0.4, 9.6], t: [1.1, -0.85, 0] }, focus: 2.4, pick: 0.06,
       },
     };
     Object.assign(SCENES, {
       body: {
-        name: "musculoskeletal system", cmd: "body, layers=muscle+bone", status: "23 structures · the major muscles and bones",
+        name: "musculoskeletal system", cmd: "body, layers=muscle+bone", status: "44 structures · the major muscles and bones",
         groups: { mneck: "HEAD & NECK MUSCLES", mtrunk: "TRUNK MUSCLES", mupper: "UPPER LIMB MUSCLES", mlower: "LOWER LIMB MUSCLES", axial: "AXIAL SKELETON", append: "APPENDICULAR SKELETON" },
         shell: ["mneck", "mtrunk", "mupper", "mlower"], xrayLabel: "muscle opacity", cutLabel: "cut-away",
-        micro: "fibre", view: { p: [2.6, 0.45, 5.2], t: [0, 0.12, 0] }, focus: 1.5, pick: 0.03,
+        micro: "fibre", view: { p: [2.7, 0.35, 5.9], t: [0, -0.12, 0] }, focus: 1.5, pick: 0.03,
       },
       fibre: {
         name: "muscle", parent: "body", cmd: "sarcomere, zoom=×50,000", status: "one sarcomere, ~2.5 µm long",
@@ -1503,32 +1511,34 @@
         view: { p: [1.5, 1.4, 3.4], t: [0, 0, 0] }, focus: 1.6, pick: 0.04,
       },
       gut: {
-        name: "digestive system", cmd: "gut, length≈9 m", status: "10 structures · mouth to anus ≈ 9 m",
+        name: "digestive system", cmd: "gut, length≈9 m", status: "14 structures · mouth to anus ≈ 9 m",
         groups: { upper: "UPPER GI TRACT", acc: "ACCESSORY ORGANS", lower: "LOWER GI TRACT", lymph: "LYMPHOID" }, cutLabel: "cut-away",
-        view: { p: [0.9, 0.4, 3.3], t: [0.02, -0.1, 0] }, focus: 1.4, pick: 0.03,
+        view: { p: [1.1, 0.6, 4.9], t: [0.02, 0.1, 0] }, focus: 1.4, pick: 0.03,
       },
       eye: {
-        name: "eye", cmd: "right_eye", status: "11 structures · ~120 million rods, ~6 million cones",
+        name: "eye", cmd: "right_eye", status: "14 structures · ~120 million rods, ~6 million cones",
         groups: { outer: "OUTER COAT", uvea: "UVEA (MIDDLE COAT)", inner: "RETINA (INNER COAT)", optics: "OPTICAL MEDIA", muscles: "EXTRAOCULAR MUSCLES" },
         shell: ["outer"], xr: 0.35, xrayLabel: "sclera opacity", cutLabel: "cut-away",
         view: { p: [2.9, 1.2, 3.4], t: [0, 0, -0.3] }, focus: 1.8, pick: 0.04,
       },
       ear: {
-        name: "ear", cmd: "right_ear", status: "9 structures · hearing 20 Hz–20 kHz",
+        name: "ear", cmd: "right_ear", status: "12 structures · hearing 20 Hz–20 kHz",
         groups: { outer: "OUTER EAR", middle: "MIDDLE EAR", inner: "INNER EAR", nerve: "NERVE" }, cutLabel: "cut-away",
         view: { p: [-0.5, 0.9, 3.6], t: [-0.35, 0, 0] }, focus: 1.3, pick: 0.03,
       },
       endo: {
-        name: "endocrine system", cmd: "endocrine", status: "7 glands that talk through the blood",
+        name: "endocrine system", cmd: "endocrine", status: "9 glands that talk through the blood",
         groups: { central: "BRAIN–PITUITARY", neck: "NECK & CHEST", abdo: "ABDOMEN & PELVIS" }, cutLabel: "cut-away",
-        view: { p: [1.5, 0.6, 3.4], t: [0, 0.25, 0] }, focus: 1.2, pick: 0.03,
+        view: { p: [1.6, 0.8, 4.2], t: [0, 0.42, 0] }, focus: 1.2, pick: 0.03,
       },
       repro: {
-        name: "reproductive system", cmd: "reproductive", status: "10 structures · female (left) and male (right)",
+        name: "reproductive system", cmd: "reproductive", status: "14 structures · female (left) and male (right)",
         groups: { female: "FEMALE", male: "MALE" }, cutLabel: "cut-away",
         view: { p: [0.3, 0.4, 3.4], t: [0.05, -0.15, 0] }, focus: 1.3, pick: 0.03,
       },
     });
+    Object.assign(SCENES, SCENES2);
+    for (const [k, g] of Object.entries(GROUPS3)) Object.assign(SCENES[k].groups, g);
     for (const [key, sc] of Object.entries(SCENES)) {
       sc.key = key;
       sc.group = new THREE.Group();
@@ -1554,24 +1564,30 @@
       auricle: "#d9a287", canal: "#d8a591", tm: "#e8d8cf", ossicles: "#f1e8d6", eustachian: "#dba597", cochlea: "#e9dcc4", canals: "#e9dcc4", vestibule: "#e4d2b8", cn8: "#f0e2b6",
       hp: "#d98f84", thyroid: "#a8443c", parathyroid: "#d9a253", thymus: "#e3b9a6", islets: "#e2b458", gonads: "#e8cfc2", uterus: "#cf7f78", tubes: "#dd9c92", ovaries: "#ecdccf", cervixv: "#d98e88", testes: "#e9d6c9", epididymis: "#d8ab98", vas: "#ead9c8", svesicle: "#dfb9a4", prostate: "#b97768", urethra: "#d39a8b",
     };
-    const BONE = "skull spine ribcage girdle humerus forearm pelvis femur leg".split(" "), MUSCLE = "scm trap deltoid pec biceps triceps lats rectus extobl glut quads hams gastroc tibant".split(" ");
+    const BONE = "skull spine ribcage girdle humerus forearm pelvis femur leg".split(" "), MUSCLE = "scm trap deltoid pec biceps triceps lats rectus extobl glut quads hams gastroc tibant".split(" ").concat(MUSCLE3);
+    BONE.push(...BONE3);
     BONE.forEach((k) => (REAL[k] = "#eee4cf"));
     MUSCLE.forEach((k) => (REAL[k] = "#a33a33"));
+    Object.assign(REAL, REAL2, REAL3);
+    // Organs whose surface shows a fine net of small vessels
+    const VEINY = new Set("rul rml rll lul lll stomach smallint largeint duodenum liver spleen gallbladder ra rv la lv cortex capsule uterus testes ovaries thyroid urothelium detrusor bperit trigone diaphragm pancreas tongue".split(" "));
     // See-through layers; everything else is solid
-    const CLEAR = { peri: 0.12, pleura: 0.12, capsule: 0.25, vitreous: 0.12, cornea: 0.35, lens: 0.3, bowman: 0.3, myelin: 0.45, sr: 0.5, canal: 0.4, tm: 0.75, titin: 0.8, soma: 0.5, ptc: 0.75, zdisc: 0.6, mline: 0.6 };
+    const CLEAR = { peri: 0.12, pleura: 0.12, capsule: 0.25, vitreous: 0.12, cornea: 0.35, lens: 0.3, bowman: 0.3, myelin: 0.45, sr: 0.5, canal: 0.4, tm: 0.75, titin: 0.8, soma: 0.5, ptc: 0.75, zdisc: 0.6, mline: 0.6, ...CLEAR2, ...CLEAR3 };
     let colourKey = false;
     const realColour = (s) => new THREE.Color(REAL[s.id] || s.meta.real || s.meta.color);
     const paint = (s) => (s.ownColour ? new THREE.Color(0xffffff) : realColour(s).lerp(new THREE.Color(s.meta.color), colourKey ? 0.85 : s.scene === "brain" ? 0.16 : 0));
 
-    function addStructure(sceneKey, id, part, { bilateral = false, labelAt, parent, clear, scale, relief, wet } = {}) {
+    function addStructure(sceneKey, id, part, { bilateral = false, labelAt, parent, clear, scale, relief, wet, fibre } = {}) {
+      if (REBUILD[id]) part = REBUILD[id](part);
       const sc = SCENES[sceneKey];
       const meta = INFO[id];
       const geo = toGeometry(part);
-      const target = geo.attributes.position.array.slice();
+      const rest = geo.attributes.position.array, target = sc.parent ? rest.slice() : rest; // only the micro scenes move vertices
       const n = target.length / 3;
       const baseOpacity = clear ?? CLEAR[id] ?? 1;
       const dry = BONE.includes(id);
-      const mat = tissueMaterial({ opacity: baseOpacity, scale: scale ?? 24, relief: relief ?? (dry ? 0.18 : 0.28), wet: wet ?? (dry ? 0.1 : 0.55), planes: sc.parent ? [] : [clipPlane] });
+      const mat = tissueMaterial({ opacity: baseOpacity, scale: scale ?? 24, relief: relief ?? (dry ? 0.18 : 0.28), wet: wet ?? (dry ? 0.1 : 0.55), planes: sc.parent ? [] : [clipPlane],
+        fibre: fibre ?? (MUSCLE.includes(id) ? (["pec", "trap"].includes(id) ? "x" : 1) : 0), veins: VEINY.has(id) ? 0.55 : 0 });
       mat.emissive.set(meta.color);
       mat.emissiveIntensity = 0;
       const points = new THREE.Mesh(geo, mat);
@@ -1922,21 +1938,26 @@
       })] };
       LUNGS.trachea = addStructure("lungs", "trachea", trach);
 
+      const inLung = ([x, y, z]) => { // keep the airway and vessel trees inside the lungs
+        const l = x < 0 ? R : L, up = clamp01((y - 0.1) / 0.75), dome = -0.82 + 0.27 * Math.exp(-((Math.abs(x) - 0.5) ** 2 + z * z) / 0.17);
+        return inEllipsoid([l.c[0] + (x - l.c[0]) / (1 - 0.35 * up * up), y, z / (1 - 0.25 * up * up)], l.c, l.r, 0.84) && y > dome ? null : [l.c[0], Math.max(-0.35, Math.min(0.4, y)), 0];
+      };
+      const bound = (p) => inLung(p.toArray());
       const bronchi = [];
       const carina = new V3(0, 0.42, 0.01);
       const rMain = new V3(-0.3, 0.26, -0.02), lMain = new V3(0.36, 0.2, -0.02);
       bronchi.push(tube(500, line(carina.toArray(), rMain.toArray()), () => 0.055, { fill: 0.3 }));
       bronchi.push(tube(600, line(carina.toArray(), lMain.toArray()), () => 0.047, { fill: 0.3 }));
       for (const [from, d] of [[rMain, [-0.35, 0.85, 0.05]], [rMain, [-0.2, -0.3, 0.85]], [rMain, [-0.25, -1, -0.35]], [lMain, [0.3, 0.85, 0.12]], [lMain, [0.2, -0.4, 0.8]], [lMain, [0.25, -1, -0.35]]]) {
-        tree(from.clone(), new V3(...d).normalize(), 0.34, 0.032, 0, 4, 2, bronchi);
+        tree(from.clone(), new V3(...d).normalize(), 0.34, 0.032, 0, 5, 2, bronchi, undefined, bound);
       }
       LUNGS.bronchi = addStructure("lungs", "bronchi", merge(...bronchi), { size: 0.02, opacity: 0.9, labelAt: [0.3, 0.25, 0.05] });
 
       // Arteries follow the airways (blue); veins drain between segments (red)
       const arteries = [], veins = [];
       for (const [x, s] of [[-0.24, -1], [0.28, 1]]) {
-        for (const d of [[0.3 * s, 0.85, 0.15], [0.25 * s, -0.3, 0.85], [0.3 * s, -1, -0.3]]) tree(new V3(x, 0.32, 0.08), new V3(...d).normalize(), 0.3, 0.026, 0, 3, 2, arteries);
-        for (const d of [[0.35 * s, 0.6, -0.4], [0.3 * s, -0.7, 0.4], [0.35 * s, -0.9, -0.5]]) tree(new V3(x * 0.8, 0.12, -0.08), new V3(...d).normalize(), 0.3, 0.024, 0, 3, 2, veins);
+        for (const d of [[0.3 * s, 0.85, 0.15], [0.25 * s, -0.3, 0.85], [0.3 * s, -1, -0.3]]) tree(new V3(x, 0.32, 0.08), new V3(...d).normalize(), 0.3, 0.026, 0, 4, 2, arteries, undefined, bound);
+        for (const d of [[0.35 * s, 0.6, -0.4], [0.3 * s, -0.7, 0.4], [0.35 * s, -0.9, -0.5]]) tree(new V3(x * 0.8, 0.12, -0.08), new V3(...d).normalize(), 0.3, 0.024, 0, 4, 2, veins, undefined, bound);
       }
       LUNGS.pvessels = addStructure("lungs", "pvessels", merge(tint(merge(...arteries), "#4f7dff"), tint(merge(...veins), "#ff5a6e")), { size: 0.02, opacity: 0.85, labelAt: [-0.3, 0.05, 0.2] });
 
@@ -1966,7 +1987,7 @@
       const pyramids = [], cups = [], majors = [];
       const pelvisC = [-0.22, -0.02, 0];
       for (let k = 0; k < 9; k++) {
-        const th = (-150 + (300 * k) / 8) * (Math.PI / 180);
+        const th = (-128 + (256 * k) / 8) * (Math.PI / 180);
         const base = [Math.cos(th) * KR[0] * 0.78, Math.sin(th) * KR[1] * 0.78, 0];
         const apex = [Math.cos(th) * 0.18 - 0.08, Math.sin(th) * 0.34, 0];
         pyramids.push(tube(900, line(base, apex), (t) => 0.13 * (1 - t) + 0.02, { fill: 1 }));
@@ -1981,7 +2002,7 @@
       const artParts = [tube(900, line([-0.22, 0.05, -0.06], [-1.05, 0.12, -0.08]), () => 0.045, { fill: 0.3 })];
       const veinParts = [tube(1000, line([-0.22, -0.03, 0.07], [-1.05, 0.0, 0.12]), () => 0.06, { fill: 0.3 })];
       for (let k = 0; k < 8; k++) {
-        const th = (-131 + (262 * k) / 7) * (Math.PI / 180);
+        const th = (-112 + (224 * k) / 7) * (Math.PI / 180);
         const end = [Math.cos(th) * KR[0] * 0.8, Math.sin(th) * KR[1] * 0.8, 0];
         artParts.push(tube(220, crv([[-0.22, 0.05, -0.06], [Math.cos(th) * 0.18, Math.sin(th) * 0.3, -0.04], end]), () => 0.014));
         veinParts.push(tube(180, crv([[-0.22, -0.03, 0.07], [Math.cos(th) * 0.2, Math.sin(th) * 0.3, 0.06], [end[0] * 0.95, end[1] * 0.95, 0.03]]), () => 0.012));
@@ -2031,12 +2052,12 @@
         tube(600, crv([[-0.22, 0.86, 0.08], [-0.8, 1.3, 0.25], [-1.4, 1.8, 0.35]]), () => 0.05, { fill: 0.35 }),
       ), { size: 0.028, opacity: 0.9, labelAt: [-1.1, 1.25, 0.1] });
       const ptc = [];
-      for (let k = 0; k < 14; k++) {
-        const c = [0.4 + rnd() * 1.8, -0.7 + rnd() * 2.3, (rnd() - 0.5) * 0.6];
-        const pts = [];
-        for (let j = 0; j < 5; j++) pts.push([c[0] + (rnd() - 0.5) * 0.6, c[1] + (rnd() - 0.5) * 0.6, c[2] + (rnd() - 0.5) * 0.4]);
-        ptc.push(tube(180, crv(pts), () => 0.018));
-      }
+      const coilRound = (path, R, turns, ph) => tube(2600, (t) => { // capillaries wind around the tubules
+        const p = new V3(...path(t)), d = new V3(...path(Math.min(1, t + 0.01))).sub(new V3(...path(Math.max(0, t - 0.01)))).normalize();
+        const u = new V3(0, 0, 1).addScaledVector(d, -d.z).normalize(), w = new V3().crossVectors(d, u), a = ph + t * turns * Math.PI * 2;
+        return p.addScaledVector(u, Math.cos(a) * R).addScaledVector(w, Math.sin(a) * R).toArray();
+      }, () => 0.014);
+      ptc.push(coilRound(P.pct, 0.115, 13, 0), coilRound(P.pct, 0.115, -11, 1.5), coilRound(P.dct, 0.095, 10, 0), coilRound(P.dct, 0.095, -8, 2));
       for (const x of [1.22, 1.9]) ptc.push(tube(600, crv([[x, -0.6, 0.18], [x, -3.0, 0.18], [x + 0.12, -3.25, 0.18], [x + 0.24, -3.0, 0.18], [x + 0.24, -0.6, 0.18]]), () => 0.016));
       addStructure("nephron", "ptc", merge(...ptc), { size: 0.022, opacity: 0.6, labelAt: [2.05, 0.2, 0.3] });
 
@@ -2147,7 +2168,7 @@
       GUT.sto = crv([[0.12, 0.45, 0], [0.32, 0.52, 0.02], [0.46, 0.36, 0.05], [0.42, 0.1, 0.08], [0.25, -0.02, 0.08], [0.05, 0.02, 0.06]]);
       GUT.duo = crv([[0.05, 0.02, 0.06], [-0.12, -0.02, 0.02], [-0.18, -0.2, -0.02], [-0.05, -0.32, 0], [0.12, -0.25, -0.02]]);
       const coil = [[0.12, -0.25, -0.02]];
-      for (let k = 0; k < 16; k++) coil.push([lerp(0.25, -0.3, (k % 4) / 3) + (rnd() - 0.5) * 0.08, -0.3 - k * 0.026 - (rnd() - 0.5) * 0.04, 0.08 + (rnd() - 0.5) * 0.1]);
+      for (let k = 0; k < 48; k++) { const row = Math.floor(k / 4), c = (k % 4) / 3, x = row % 2 ? c : 1 - c, w = 0.3 - 0.07 * Math.abs(row - 5) / 6; coil.push([lerp(w, -w, 1 - x) * 1.12 + 0.05 + 0.02 * Math.sin(k * 2.1), -0.2 - Math.floor(row / 2) * 0.078 + 0.022 * Math.sin(k * 1.9), (row % 2 ? 0.15 : 0.045) + 0.018 * Math.sin(k * 1.3)]); }
       coil.push([-0.38, -0.66, 0.05]);
       GUT.si = crv(coil);
       GUT.li = crv([[-0.4, -0.68, 0.05], [-0.42, -0.35, 0.05], [-0.42, -0.05, 0.05], [0.0, 0.0, 0.1], [0.5, 0.02, 0.05], [0.48, -0.35, 0.03], [0.45, -0.66, 0.03], [0.2, -0.82, 0.05], [0.04, -0.82, 0.0], [0.0, -1.06, -0.08]]);
@@ -2161,8 +2182,8 @@
       ), { size: 0.022, opacity: 0.6, labelAt: [-0.45, 0.55, 0.2] });
       GUT.gbS = addStructure("gut", "gallbladder", ellipsoidVolume(600, [-0.25, 0.22, 0.2], [0.05, 0.1, 0.05]), { size: 0.024, opacity: 0.95 });
       addStructure("gut", "spleen", ellipsoidSurface(1300, [0.62, 0.35, -0.15], [0.08, 0.15, 0.1]), { size: 0.022, opacity: 0.85 });
-      GUT.siS = addStructure("gut", "smallint", tube(4500, GUT.si, () => 0.04, T), { size: 0.02, opacity: 0.75, labelAt: [0, -0.45, 0.2] });
-      GUT.liS = addStructure("gut", "largeint", tube(4500, GUT.li, () => 0.06, { fill: 0.2 }), { size: 0.022, opacity: 0.75, labelAt: [0.55, -0.3, 0.08] });
+      GUT.siS = addStructure("gut", "smallint", tube(9000, GUT.si, (t) => 0.037 + 0.002 * Math.sin(t * 700), T), { size: 0.02, opacity: 0.75, labelAt: [0, -0.45, 0.2] });
+      GUT.liS = addStructure("gut", "largeint", tube(9000, GUT.li, (t) => (t > 0.86 ? 0.052 : 0.05 + 0.02 * Math.abs(Math.sin(t * 92)) ** 0.6), { fill: 0.2 }), { size: 0.022, opacity: 0.75, labelAt: [0.55, -0.3, 0.08] });
       addStructure("gut", "appendix", tube(260, crv([[-0.4, -0.72, 0.05], [-0.38, -0.82, 0.06], [-0.32, -0.88, 0.06]]), () => 0.015), { size: 0.024, opacity: 1 });
       GUT.bolus = new THREE.Sprite(new THREE.SpriteMaterial({ map: disc, color: 0xffd180, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
       GUT.bolus.scale.setScalar(0.2);
@@ -2246,7 +2267,7 @@
        ================================================================ */
     const ENDO = {};
     {
-      decor("endo", humanBody(), 0xc99478, 0.16);
+      decor("endo", humanBody(), 0xe0b095, 0.16);
       decor("endo", both(ellipsoidSurface(400, [0.14, 0.18, -0.07], [0.05, 0.09, 0.04])), 0xff8a80, 0.18);
       decor("endo", tube(500, crv([[-0.05, 0.2, -0.02], [0.12, 0.24, -0.03], [0.26, 0.3, -0.05]]), () => 0.03), 0xfff176, 0.15);
       ENDO.hp = addStructure("endo", "hp", merge(ellipsoidVolume(320, [0, 1.22, 0.05], [0.04, 0.03, 0.04]), tube(80, line([0, 1.2, 0.06], [0, 1.14, 0.07]), () => 0.008), ellipsoidVolume(260, [0, 1.12, 0.07], [0.03, 0.022, 0.028])), { size: 0.024, opacity: 1, labelAt: [0, 1.32, 0.06] });
@@ -2301,6 +2322,9 @@
       SCENES.repro.group.add(REPRO.egg);
       addFrame("repro", -1.0, 1.4);
     }
+
+    const M2 = buildSystems({ addStructure, decor, addFrame, SCENES, disc });
+    addDetail({ addStructure, decor, HEART, EAR, NEPH, GUT });
 
     // Centroids and x-extent in world space, for camera moves and the cut-away
     for (const sc of Object.values(SCENES)) sc.group.updateMatrixWorld(true);
@@ -2386,6 +2410,7 @@
     };
 
     const ANIMS = {
+      ...systemAnims(M2, { L, glow, scaleAbout }),
       neuron: {
         button: "⚡ fire action potential", title: "MEMBRANE POTENTIAL · AXON HILLOCK", dur: 6.5,
         intro: "Press ⚡ fire action potential to watch a signal travel from dendrites to synapse.",
@@ -2892,6 +2917,7 @@
       $("iBlood").textContent = m.blood;
       $("iBlood").classList.toggle("hidden", noBlood);
       $("iBloodH").classList.toggle("hidden", noBlood);
+      $("iBloodH").textContent = sc.bloodH || "BLOOD SUPPLY";
       $("iPearl").textContent = m.pearl;
       const off = lesioned.has(s.id);
       $("lesionBtn").textContent = off ? "✓ switch it back on" : "🚫 switch it off — what happens?";
@@ -3051,6 +3077,7 @@
       document.body.classList.remove("animRunning");
       if (quiz.active) endQuiz();
       mode = key;
+      tip.style.display = "none";
       const sc = cur();
       for (const s2 of Object.values(SCENES)) s2.group.visible = s2 === sc;
       // Replay the swirl-in intro for this scene
